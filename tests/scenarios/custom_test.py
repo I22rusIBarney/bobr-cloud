@@ -50,7 +50,7 @@ class FakeAstra:
     async def action(s, sid, a, body=None, **kw):
         if s.action_exc: raise s.action_exc
         return {"ok": True}
-    async def change_ip_status(s, sid): return s.ip_status.pop(0) if s.ip_status else {}
+    async def change_ip_status(s, sid, **kw): return s.ip_status.pop(0) if s.ip_status else {}
     async def delete(s, sid): return {"ok": True}
     async def close(s): pass
 

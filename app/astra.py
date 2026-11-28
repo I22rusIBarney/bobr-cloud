@@ -14,9 +14,10 @@ from .config import env
 class AstraError(Exception):
     """Ответ API с ошибкой (4xx/5xx). Деньги Astra, как правило, не списала."""
 
-    def __init__(self, status: int, payload: Any):
+    def __init__(self, status: int, payload: Any, retry_after: float | None = None):
         self.status = status
         self.payload = payload
+        self.retry_after = retry_after  # заголовок Retry-After (секунды), если Astra его прислала
         super().__init__(f"Astra API {status}: {payload}")
 
     @property
@@ -85,7 +86,10 @@ class Astra:
             except (AstraError, httpx.TransportError) as ex:
                 if attempt >= len(delays) or not is_transient(ex):
                     raise
-                await asyncio.sleep(delays[attempt])
+                wait = delays[attempt]
+                if isinstance(ex, AstraError) and ex.retry_after:
+                    wait = max(wait, min(ex.retry_after, 30.0))  # Astra просит подождать — ждём, но не дольше 30 с
+                await asyncio.sleep(wait)
         raise AssertionError("unreachable")
 
     async def _once(self, method: str, path: str, *, mutating: bool, **kw) -> Any:
@@ -100,7 +104,11 @@ class Astra:
         except ValueError:
             data = {"raw": _short_html(r.text) if "<" in r.text else r.text[:500]}
         if r.status_code >= 400:
-            raise AstraError(r.status_code, data)
+            try:
+                ra = float(r.headers.get("Retry-After", ""))
+            except ValueError:
+                ra = None
+            raise AstraError(r.status_code, data, ra)
         return data
 
     # --- чтение ---
@@ -121,9 +129,15 @@ class Astra:
         """Стоимость своей конфигурации без создания сервера и без списания."""
         return await self._req("POST", "/quote", json={"location": location, "cpu": cpu, "ram": ram, "disk": disk, "period": period})
 
-    async def change_ip_status(self, sid: int) -> dict:
-        """Текущий IP и последняя операция смены IP (время, статус) — для проверки после таймаута."""
-        return await self._req("GET", f"/servers/{sid}/change-ip/status")
+    async def change_ip_status(self, sid: int, operation_id: str | None = None, request_key: str | None = None) -> dict:
+        """Текущий IP и операция смены IP (время, статус) — для проверки после таймаута.
+        operation_id или request_key (наш Idempotency-Key) привязывают ответ к нашей операции, а не к чужой."""
+        params = {k: v for k, v in (("operation_id", operation_id), ("request_key", request_key)) if v}
+        return await self._req("GET", f"/servers/{sid}/change-ip/status", **({"params": params} if params else {}))
+
+    async def operation(self, status_url: str) -> dict:
+        """Статус фоновой операции по status_url из ответа Astra (создание сервера и др.)."""
+        return await self._req("GET", status_url)
 
     async def create(self, *, location: str, os: str, name: str, period: str = "1m", password: str | None = None,
                      idx: int | None = None, cpu: int | None = None, ram: int | None = None, disk: int | None = None,
@@ -147,8 +161,8 @@ class Astra:
 
     # --- дополнительный IPv4 и IPv6 ---
     async def add_ip(self, sid: int, key: str) -> dict:
-        """Купить дополнительный IPv4 (у Astra 100 ₽ разово). 202 — операция в очереди, итог — в add_ip_status."""
-        return await self._req("POST", f"/servers/{sid}/add-ip", json={}, mutating=True, **_idem(key))
+        """Купить дополнительный IPv4 (у Astra 100 ₽ за 30 дней, billing=monthly). Итог — в add_ip_status."""
+        return await self._req("POST", f"/servers/{sid}/add-ip", json={"billing": "monthly"}, mutating=True, **_idem(key))
 
     async def add_ip_status(self, sid: int, op_id: str) -> dict:
         return await self._req("GET", f"/servers/{sid}/add-ip/status", params={"operation_id": op_id})
