@@ -143,6 +143,7 @@ class Server(Base):
     status: Mapped[str] = mapped_column(String(16), default="provisioning", index=True)
     ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
     root_password: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    access_json: Mapped[str | None] = mapped_column(String(200), nullable=True)  # поле access из карточки Astra: протокол, порт, логин
     expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     auto_renew: Mapped[bool] = mapped_column(Boolean, default=True)
     # 0 — не уведомляли, 1 — за 3 дня, 2 — за 1 день

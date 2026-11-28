@@ -201,6 +201,13 @@ def test_access_and_idempotency_key():
     from app import services as svc
     assert svc.access_of("windows2022") == {"protocol": "rdp", "port": 3389, "login": "Administrator"}
     assert svc.access_of("ubuntu2404")["login"] == "root" and svc.access_of(None)["protocol"] == "ssh"
+    # логин из поля access карточки Astra важнее вывода из кода ОС
+    class _S:  # noqa: N801
+        os = "ubuntu2404"
+        access_json = '{"protocol": "ssh", "port": 2222, "login": "admin"}'
+    assert svc.access_for(_S) == {"protocol": "ssh", "port": 2222, "login": "admin"}
+    _S.access_json = None
+    assert svc.access_for(_S) == svc.access_of("ubuntu2404")
     k1, k2 = svc.new_key("create"), svc.new_key("create")
     assert k1 != k2 and k1.startswith("bc-create-") and len(k1) <= 128
 

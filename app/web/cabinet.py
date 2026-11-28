@@ -46,7 +46,7 @@ def server_dict(srv: Server, refund_pct: float, speed: str = "") -> dict:
         "down_since": srv.mon_down_at.isoformat() if srv.mon_down_at else None,
         "os": srv.os,
         "os_label": svc.os_label(srv.os),
-        "access": svc.access_of(srv.os),
+        "access": svc.access_for(srv),
         # Fair Use: скорость урезана провайдером до fup.mbit до fup.until
         "fup": {"until": srv.fup_until.astimezone(timezone.utc).isoformat(), "mbit": srv.fup_mbit}
                if srv.fup_until and srv.fup_until > utcnow() else None,

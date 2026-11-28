@@ -136,6 +136,19 @@ def access_of(os_code: str | None) -> dict:
     return {"protocol": "ssh", "port": 22, "login": "root"}
 
 
+def access_for(srv) -> dict:
+    """Доступ к серверу: берём то, что сообщила Astra (поле access), иначе выводим из кода ОС."""
+    try:
+        got = json.loads(getattr(srv, "access_json", None) or "null")
+    except ValueError:
+        got = None
+    base = access_of(getattr(srv, "os", None))
+    if isinstance(got, dict) and got.get("login"):
+        return {"protocol": str(got.get("protocol") or base["protocol"]).lower(),
+                "port": int(got.get("port") or base["port"]), "login": str(got["login"])}
+    return base
+
+
 def new_key(kind: str) -> str:
     """Ключ идемпотентности одного платного действия: повторы запроса с ним Astra не выполняет второй раз."""
     return f"bc-{kind}-{secrets.token_hex(12)}"
@@ -498,6 +511,7 @@ async def buy_server(ctx: Ctx, tg_id: int, idx: int | None, location: str, os_: 
 
     spec = resp.get("spec", {})
     charged = resp.get("charged_rub")
+    create_op = (resp.get("status_url") or "") if isinstance(resp, dict) else ""
     srv = Server(
         astra_id=int(resp["id"]),
         tg_id=tg_id,
@@ -521,6 +535,8 @@ async def buy_server(ctx: Ctx, tg_id: int, idx: int | None, location: str, os_: 
         s.add(srv)
         u = await s.get(User, tg_id)
         await s.commit()
+    if create_op:  # создание идёт в фоне: итог (completed / refunded / needs_reconciliation) читаем по status_url
+        asyncio.get_running_loop().create_task(watch_create(ctx, srv.astra_id, create_op))
     from . import serverlog
     await serverlog.add(srv.id, tg_id, "purchase", f"{months} мес" if months > 1 else "")
     from . import events
@@ -528,6 +544,32 @@ async def buy_server(ctx: Ctx, tg_id: int, idx: int | None, location: str, os_: 
     await events.emit(ctx, "sales", f"🛒 <b>Покупка · {fmt_rub(charge)}</b>\n\n👤 {events.who(u)}\n🖥 {flag(location)} {srv.cpu} vCPU · {srv.ram} ГБ · {srv.disk} ГБ · {html.escape(os_label(srv.os))}\n"
                       f"🔄 {term}" + (f" · промокод −{discount_pct}%" if discount_pct else "") + f"\n💰 Маржа в месяц: {fmt_rub(price - srv.cost_kop)}")
     return srv
+
+
+CREATE_HOLD = "astra_create_hold"
+
+
+async def watch_create(ctx: Ctx, astra_id: int, status_url: str, tries: int = 40, delay: float = 15.0) -> str:
+    """Следит за фоновым созданием сервера. completed — всё хорошо; refunded — Astra вернула деньги себе
+    (синхронизация сама вернёт клиенту); needs_reconciliation — итог неясен: автоматически деньги клиенту
+    не возвращаем, пока админ не разберётся с Astra."""
+    for _ in range(tries):
+        await asyncio.sleep(delay)
+        try:
+            st = _op_status(await ctx.astra.operation(status_url))
+        except Exception:
+            log.warning("create status #%s failed", astra_id, exc_info=True)
+            continue
+        if st == "needs_reconciliation":
+            held = set(await _setting_json(CREATE_HOLD, []))
+            held.add(astra_id)
+            await _setting_put(CREATE_HOLD, sorted(held)[-100:])
+            await ctx.alert_admin(f"⚠️ Создание сервера #{astra_id}: Astra сообщила needs_reconciliation. Итог неясен — "
+                                  f"автоматический возврат клиенту отключён для этого сервера, уточните у Astra (@astravpsbot).")
+            return "hold"
+        if st in ("completed", "refunded"):
+            return st
+    return "timeout"
 
 
 async def _refund(tg_id: int, kop: int, kind: str, ref: str) -> None:
@@ -660,8 +702,14 @@ def _apply_remote(srv: Server, r: dict) -> None:
         srv.status = r["status"]
     if r.get("ip"):
         srv.ip = r["ip"]
-    if r.get("root_password"):
-        srv.root_password = r["root_password"]
+    # с 10.11.2026 Astra отдаёт явные login/password/access; root_password оставлен для совместимости
+    pw = r.get("password") or r.get("root_password")
+    if pw:
+        srv.root_password = pw
+    acc = r.get("access")
+    if isinstance(acc, dict) and (acc.get("login") or r.get("login")):
+        srv.access_json = json.dumps({"protocol": acc.get("protocol"), "port": acc.get("port"),
+                                      "login": acc.get("login") or r.get("login")})[:200]
     exp = parse_dt(r.get("expires_at"))
     if exp:
         srv.expires_at = exp
@@ -885,7 +933,7 @@ def parse_ip_status(r: dict) -> tuple[str | None, str, datetime | None]:
 
 
 async def verify_change_ip(ctx: Ctx, server_id: int, astra_id: int, old_ip: str | None, started: datetime, charge: int, tg_id: int,
-                           tries: int = 10, delay: float = 60.0) -> str:
+                           tries: int = 10, delay: float = 60.0, key: str | None = None, op_id: str | None = None) -> str:
     """Проверка смены IP после таймаута: done — IP сменился, refunded — операция отклонена (деньги вернули),
     unknown — за 10 минут ясности нет (решает админ, автоматически не возвращаем и не повторяем)."""
     from . import serverlog
@@ -893,7 +941,8 @@ async def verify_change_ip(ctx: Ctx, server_id: int, astra_id: int, old_ip: str 
     for _ in range(tries):
         await asyncio.sleep(delay)
         try:
-            raw = await ctx.astra.change_ip_status(astra_id)
+            raw = await (ctx.astra.change_ip_status(astra_id, operation_id=op_id, request_key=key) if (key or op_id)
+                         else ctx.astra.change_ip_status(astra_id))
             ip, status, when = parse_ip_status(raw)
         except Exception:
             log.warning("change-ip status %s failed", astra_id, exc_info=True)
@@ -941,7 +990,7 @@ def _reinstall_done(r: dict, old_pw: str | None, elapsed: float) -> bool:
         return False
     if r.get("power_status") != "running" or elapsed < 180:  # отсчёт идёт с нажатия, сама установка — минуты
         return False
-    pw = r.get("root_password")
+    pw = r.get("password") or r.get("root_password")
     return bool(pw and pw != old_pw) or elapsed >= 300
 
 
@@ -1082,7 +1131,8 @@ async def server_action(ctx: Ctx, tg_id: int, server_id: int, action: str, body:
         raise UserError(f"Не удалось выполнить действие ({ex.code or ex.status}).") from ex
     except AstraUncertain as ex:
         if action == "change-ip":  # таймаут ≠ отказ: проверим результат по статусу операции, деньги пока удержаны
-            asyncio.get_running_loop().create_task(verify_change_ip(ctx, server_id, srv.astra_id, srv.ip, utcnow(), charge, tg_id))
+            asyncio.get_running_loop().create_task(verify_change_ip(ctx, server_id, srv.astra_id, srv.ip, utcnow(), charge, tg_id,
+                                                                    key=key))  # статус ищем по нашему ключу, а не по чужой операции
             raise UserError("Провайдер отвечает с задержкой. Проверим смену IP автоматически и пришлём результат в течение 10 минут.") from ex
         if action == "vnc":  # без ответа нет ссылки — тут честно ошибка
             raise UserError("Провайдер не прислал ссылку на консоль. Попробуйте через минуту.") from ex
@@ -2153,11 +2203,14 @@ async def sync_servers(ctx: Ctx) -> None:
     except Exception:
         log.warning("sync: Astra недоступна", exc_info=True)
         return
+    held = set(await _setting_json(CREATE_HOLD, []))
     async with session() as s:
         rows = (await s.execute(select(Server).where(Server.status != "deleted"))).scalars().all()
         events: list[tuple[str, Server]] = []
         for srv in rows:
             r = remote.get(srv.astra_id)
+            if r is None and srv.astra_id in held:
+                continue  # needs_reconciliation: не списываем в «неудачные» и не возвращаем деньги, пока не разберёмся
             if r is None:
                 # Astra не выдала сервер: услуга исчезает из списка, деньги реселлеру возвращаются. Сервер ни разу не
                 # получил IP — значит, клиенту его так и не выдали (статус мог успеть смениться, например при опросе
@@ -2182,7 +2235,7 @@ async def sync_servers(ctx: Ctx) -> None:
         if kind == "ready":
             await ctx.notify(
                 srv.tg_id,
-                f"✅ <b>Сервер готов</b>\n\n🖥 <b>{html.escape(srv.name)}</b>\nIP: <code>{html.escape(str(srv.ip))}</code>\nЛогин: <code>{access_of(srv.os)['login']}</code>\nПароль: <code>{html.escape(str(srv.root_password))}</code>\n\nУправление — в разделе «🖥 Мои серверы» или в личном кабинете.",
+                f"✅ <b>Сервер готов</b>\n\n🖥 <b>{html.escape(srv.name)}</b>\nIP: <code>{html.escape(str(srv.ip))}</code>\nЛогин: <code>{access_for(srv)['login']}</code>\nПароль: <code>{html.escape(str(srv.root_password))}</code>\n\nУправление — в разделе «🖥 Мои серверы» или в личном кабинете.",
             )
         elif kind == "failed":
             if not await _refund_failed(srv):

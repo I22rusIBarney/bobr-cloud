@@ -707,7 +707,7 @@ def card_text(srv: Server, speed: str = "") -> str:
         f"{srv.cpu} vCPU · {srv.ram} ГБ RAM · {srv.disk} ГБ · {e(svc.os_label(srv.os))}\n"
         + (f"🌐 Канал: до {e(speed)}\n" if speed else "") + "\n"
         f"🛡 <b>Доступ</b>\n"
-        f"IP: <code>{e(srv.ip or '—')}</code>\nЛогин: <code>{svc.access_of(srv.os)['login']}</code>\nПароль: <code>{e(srv.root_password or '—')}</code>\n\n"
+        f"IP: <code>{e(srv.ip or '—')}</code>\nЛогин: <code>{svc.access_for(srv)['login']}</code>\nПароль: <code>{e(srv.root_password or '—')}</code>\n\n"
         f"💳 <b>Оплата</b>\n"
         f"Оплачен до: {_left(srv)}\n"
         f"Продление: {rub(srv.price_kop)} за 30 дней\n"
@@ -900,7 +900,7 @@ async def transfer_answer(c: CallbackQuery):
 
 def howto_text(srv: Server) -> str:
     ip = e(srv.ip or "IP-адрес")
-    acc = svc.access_of(srv.os)
+    acc = svc.access_for(srv)
     if acc["protocol"] == "rdp":  # Windows — удалённый рабочий стол, не SSH
         return (f"📖 <b>Как подключиться к {e(srv.name)}</b>\n\n"
                 f"<b>Windows</b> — Win + R → <code>mstsc</code> → компьютер <code>{ip}</code>, пользователь <code>{acc['login']}</code>, пароль из карточки сервера.\n\n"
