@@ -162,6 +162,7 @@ class Server(Base):
     monitor: Mapped[bool] = mapped_column(Boolean, default=True)
     mon_fail: Mapped[int] = mapped_column(Integer, default=0)
     mon_down_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    mon_fail_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)  # первая неудачная проверка подряд
     mon_quiet_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     # идёт переустановка системы: когда запустили и на какую ОС (сбрасывается, когда сервер снова готов)
     reinstall_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
@@ -192,6 +193,19 @@ class LocationWatch(Base):
     tg_id: Mapped[int] = mapped_column(BigInteger, index=True)
     code: Mapped[str] = mapped_column(String(8), index=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class Outage(Base):
+    """Обрыв связи с сервером по данным мониторинга — для обращения в поддержку Astra."""
+    __tablename__ = "outages"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    server_id: Mapped[int] = mapped_column(Integer, index=True)
+    astra_id: Mapped[int] = mapped_column(Integer, default=0)
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)   # первая неудачная проверка
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)  # первая удачная после обрыва
+    power: Mapped[str] = mapped_column(String(24), default="")  # power_status из Astra в момент обрыва
+    origin: Mapped[str] = mapped_column(String(200), default="")  # откуда проверяли: IP и провайдер
 
 
 class ServerLog(Base):

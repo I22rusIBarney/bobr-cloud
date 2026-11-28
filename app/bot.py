@@ -759,15 +759,21 @@ async def _card(srv: Server, role: str = "owner", viewer: int | None = None) -> 
     except Exception:  # Astra недоступна — карточку всё равно показываем
         channel = ""
     text = card_text(srv, svc.speed_of(cfg, srv.cpu, srv.ram, srv.disk, channel))
-    if viewer is not None and viewer in env().admins:
-        text = text.replace("\n\n🛡 <b>Доступ</b>", f"\n🆔 У Astra: <code>{srv.astra_id}</code> <i>(видите только вы)</i>\n\n🛡 <b>Доступ</b>", 1)
+    is_admin = viewer is not None and viewer in env().admins
+    if is_admin:
+        from . import outages
+        stat = outages.stats_line(await outages.recent(srv.id))
+        text = text.replace("\n\n🛡 <b>Доступ</b>", f"\n🆔 У Astra: <code>{srv.astra_id}</code> <i>(видите только вы)</i>\n📡 {stat}\n\n🛡 <b>Доступ</b>", 1)
     if role == "member":
         text = text.rsplit("\nАвтопродление:", 1)[0] + f"\n\n👥 <b>Общий доступ</b> · владелец {_uname(owner)}\n<i>Можно включать, выключать, перезагружать сервер и продлевать его со своего баланса.</i>"
         return text, member_kb(srv)
     mem = [m for m in await sh.members(srv.id, srv.tg_id) if m["status"] == "active"]
     if mem:
         text += "\n\n👥 Доступ: " + ", ".join(_uname(m["user"]) for m in mem)
-    return text, card_kb(srv, bool(cfg.get("transfers_enabled", True)), bool(cfg.get("shares_enabled", True)))
+    kb = card_kb(srv, bool(cfg.get("transfers_enabled", True)), bool(cfg.get("shares_enabled", True)))
+    if is_admin:
+        kb.inline_keyboard.insert(len(kb.inline_keyboard) - 1, [InlineKeyboardButton(text="📝 Обращение в Astra", callback_data=f"ot:{srv.id}")])
+    return text, kb
 
 
 async def _own(c: CallbackQuery, sid: int) -> Server | None:
@@ -948,6 +954,20 @@ async def server_log_view(c: CallbackQuery, sid: int | None = None):
         if mon_on:
             rows.append([(("🔔 Следим за доступностью: вкл" if srv.monitor else "🔕 Следим за доступностью: выкл"), f"mon:{'off' if srv.monitor else 'on'}:{srv.id}")])
     await show(c, f"📜 <b>Журнал · {e(srv.name)}</b>\n<i>Время — UTC, последние 15 событий</i>\n\n{body}", kb_rows(rows, back=f"s:v:{srv.id}", back_text="← К серверу"))
+
+
+@router.callback_query(F.data.startswith("ot:"))
+async def outage_ticket(c: CallbackQuery):
+    """Админ: готовый текст обращения в поддержку Astra по обрывам сервера."""
+    if c.from_user.id not in env().admins:
+        return await c.answer()
+    from . import outages
+    text = await outages.ticket_text(int(c.data.split(":")[1]))
+    if not text:
+        return await c.answer("Сервер не найден.", show_alert=True)
+    await c.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="💬 Открыть поддержку Astra", url=outages.ASTRA_SUPPORT)]])
+    await c.message.answer(outages.ticket_html(text), parse_mode="HTML", reply_markup=kb)
 
 
 @router.callback_query(F.data.startswith("mon:"))
