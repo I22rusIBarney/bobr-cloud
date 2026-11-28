@@ -688,7 +688,15 @@ def _ipv6_text(v) -> str:
 
 def _apply_remote(srv: Server, r: dict) -> None:
     if "extra_ips" in r:
-        srv.extra_ips = json.dumps(ip_list(r["extra_ips"]))[:600]
+        old_n = len(ip_list(srv.extra_ips or "[]"))
+        new_ips = ip_list(r["extra_ips"])
+        srv.extra_ips = json.dumps(new_ips)[:600]
+        addon = int(srv.extra_ip_kop or 0)
+        if addon and isinstance(r["extra_ips"], list) and len(new_ips) < old_n:
+            # адрес сняли у провайдера — убираем его из цены продления
+            keep = addon // old_n * len(new_ips) if old_n else 0
+            srv.price_kop = max(0, int(srv.price_kop or 0) - (addon - keep))
+            srv.extra_ip_kop = keep
     if "ipv6" in r:
         srv.ipv6 = _ipv6_text(r["ipv6"])[:300]
     fup = r.get("fup")
@@ -1267,8 +1275,24 @@ async def net_order(ctx: Ctx, tg_id: int, server_id: int, what: str) -> dict:
     if op_id:
         asyncio.get_running_loop().create_task(watch_net(ctx, server_id, srv.astra_id, what, op_id, charge, tg_id))
     else:
+        if what == "add-ip":
+            await _add_extra_ip_price(server_id, tg_id)
         await refresh_server(ctx, srv.astra_id)
     return {"ok": True, "pending": bool(op_id)}
+
+
+async def _add_extra_ip_price(server_id: int, tg_id: int) -> None:
+    """Доп. IPv4 у Astra продлевается каждые 30 дней — его цена добавляется к продлению сервера.
+    Первый месяц клиент оплатил при покупке."""
+    async with session() as s:
+        srv = await s.get(Server, server_id)
+        if srv is None:
+            return
+        cfg = await load_settings(s)
+        month = net_price_kop(cfg, await s.get(User, tg_id), "extra_ip")
+        srv.extra_ip_kop = int(srv.extra_ip_kop or 0) + month
+        srv.price_kop = int(srv.price_kop or 0) + month
+        await s.commit()
 
 
 async def watch_net(ctx: Ctx, server_id: int, astra_id: int, what: str, op_id: str, charge: int, tg_id: int,
@@ -1285,6 +1309,8 @@ async def watch_net(ctx: Ctx, server_id: int, astra_id: int, what: str, op_id: s
             continue
         st = _op_status(r)
         if st in NET_DONE:
+            if what == "add-ip":
+                await _add_extra_ip_price(server_id, tg_id)
             await refresh_server(ctx, astra_id)
             async with session() as s:
                 srv = await s.get(Server, server_id)
@@ -1331,7 +1357,7 @@ async def set_markup(tg_id: int, mode: str, pct: float | None = None) -> dict:
         changed = []
         for srv in rows:
             if srv.cost_kop > 0:
-                new = sell_price_kop(srv.cost_kop / 100, pcfg)
+                new = sell_price_kop(srv.cost_kop / 100, pcfg) + int(srv.extra_ip_kop or 0)
                 if new != srv.price_kop:
                     changed.append({"name": srv.name, "old_rub": srv.price_kop / 100, "new_rub": new / 100})
                     srv.price_kop = new
@@ -1437,7 +1463,7 @@ async def upgrade_quote(ctx: Ctx, tg_id: int, server_id: int, cpu: int | None = 
         est_cost = estimate_month_cost(presets, srv.location, cpu, ram, srv.disk)
     if est_cost is None:
         raise UserError("Такого сочетания нет в тарифах. Уменьшите процессор или память.")
-    new_price = max(sell_price_kop(est_cost, cfg), srv.price_kop)
+    new_price = max(sell_price_kop(est_cost, cfg) + int(srv.extra_ip_kop or 0), srv.price_kop)
     out.update(cpu=cpu, ram=ram, estimate_kop=prorate_kop(new_price - srv.price_kop, days_left), new_price_kop=new_price)
     return out
 
@@ -1503,7 +1529,7 @@ async def upgrade_server(ctx: Ctx, tg_id: int, server_id: int, cpu: int, ram: in
             row.cpu, row.ram = cpu, ram
         if isinstance(remote_cost, (int, float)) and remote_cost > 0:
             row.cost_kop = cost_kop(remote_cost)
-            row.price_kop = max(sell_price_kop(remote_cost, cfg), row.price_kop)
+            row.price_kop = max(sell_price_kop(remote_cost, cfg) + int(row.extra_ip_kop or 0), row.price_kop)
         else:
             row.price_kop = q["new_price_kop"]
         await s.commit()

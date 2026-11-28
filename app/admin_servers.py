@@ -44,7 +44,7 @@ async def _new_price(srv: Server) -> int:
     async with session() as s:
         cfg = await load_settings(s)
         u = await s.get(User, srv.tg_id)
-    return sell_price_kop(srv.cost_kop / 100, user_price_cfg(cfg, u))
+    return sell_price_kop(srv.cost_kop / 100, user_price_cfg(cfg, u)) + int(srv.extra_ip_kop or 0)
 
 
 async def margin_check(ctx) -> int:

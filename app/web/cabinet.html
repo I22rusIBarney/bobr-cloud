@@ -724,8 +724,8 @@ function serverView(id) {
     row({ icon: 'stack', tile: '#34C759', title: 'Мощность', sub: s.speed ? 'Канал до ' + s.speed : null, detail: `${s.cpu} vCPU, ${s.ram} ГБ`, onClick: () => upgradeSheet(s) }),
     row({ icon: 'text', tile: '#8E8E93', title: 'Переименовать', onClick: () => renameSheet(s) }),
     row({ icon: 'terminal', tile: '#5856D6', title: 'Консоль VNC', onClick: act('vnc') }),
-    row({ icon: 'plus', tile: '#34AADC', title: 'Дополнительный IPv4', sub: (s.extra_ips || []).length ? 'Уже есть: ' + s.extra_ips.length : 'Ещё один адрес, разово',
-      detail: rub(D.cfg.extra_ip_price_rub), onClick: net('add-ip', { title: 'Купить дополнительный IPv4?', message: `Сервер получит ещё один IPv4-адрес. Спишем ${rub(D.cfg.extra_ip_price_rub)} разово.`, yes: 'Купить', done: 'Подключаем адрес — пришлём сообщение' }) }),
+    row({ icon: 'plus', tile: '#34AADC', title: 'Дополнительный IPv4', sub: (s.extra_ips || []).length ? 'Уже есть: ' + s.extra_ips.length : 'Ещё один адрес, оплата каждый месяц',
+      detail: rub(D.cfg.extra_ip_price_rub), onClick: net('add-ip', { title: 'Купить дополнительный IPv4?', message: `Сервер получит ещё один IPv4-адрес. Сейчас спишем ${rub(D.cfg.extra_ip_price_rub)} за первый месяц, дальше эта сумма добавится к продлению сервера.`, yes: 'Купить', done: 'Подключаем адрес — пришлём сообщение' }) }),
     s.ipv6 ? row({ icon: 'globe', tile: '#30B0C7', title: 'IPv6', sub: s.ipv6, cls: 'wrap', onClick: () => ipv6Sheet(s, net) })
       : row({ icon: 'globe', tile: '#30B0C7', title: 'Подключить IPv6', sub: 'Подсеть /64', detail: rub(D.cfg.ipv6_price_rub),
         onClick: net('ipv6-add', { title: 'Подключить IPv6?', message: `Сервер получит подсеть IPv6 /64. Спишем ${rub(D.cfg.ipv6_price_rub)}.`, yes: 'Подключить', done: 'Подключаем IPv6 — пришлём сообщение' }) }),
