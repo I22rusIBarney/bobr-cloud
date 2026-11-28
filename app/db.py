@@ -179,6 +179,8 @@ class Server(Base):
     fup_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     fup_mbit: Mapped[int] = mapped_column(Integer, default=0)
     extra_ips: Mapped[str] = mapped_column(String(600), default="")  # JSON-список дополнительных IPv4
+    # сколько из цены продления (price_kop) приходится на доп. IPv4: Astra берёт за них каждые 30 дней
+    extra_ip_kop: Mapped[int] = mapped_column(Integer, default=0)
     ipv6: Mapped[str] = mapped_column(String(300), default="")       # подсеть /64 или адреса, как отдаёт Astra
 
 

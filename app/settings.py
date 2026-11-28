@@ -20,7 +20,7 @@ DEFAULTS: dict[str, Any] = {
     "receipts_enabled": True,    # чеки самозанятого после пополнения
     "receipt_name": "Услуги хостинга (пополнение баланса)",
     "change_ip_price_rub": 150,  # у Astra смена IP стоит нам 100 ₽
-    "extra_ip_price_rub": 150,   # дополнительный IPv4 (разово): у Astra — 100 ₽
+    "extra_ip_price_rub": 150,   # дополнительный IPv4 в месяц (добавляется к продлению): у Astra — 100 ₽ за 30 дней
     "ipv6_price_rub": 30,        # подключить или сменить IPv6 /64: у Astra — 10 ₽
     "refund_pct": 80,            # возврат клиенту при удалении сервера: % от остатка срока
     "low_balance_rub": 1000,     # алерт админу, если баланс у Astra ниже

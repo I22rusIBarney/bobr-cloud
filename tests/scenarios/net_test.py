@@ -61,13 +61,22 @@ async def main():
     ok(astra.calls[-1][0] == "add-ip" and astra.calls[-1][1].startswith("bc-add-ip-"), "запрос с ключом идемпотентности")
     ok(any(u == 2 and "9.9.9.9" in t for u, t in msgs), "клиент получил новый адрес")
     async with D.session() as s:
-        ok(svc.ip_list((await s.get(D.Server, 1)).extra_ips) == ["9.9.9.9"], "адрес сохранён у сервера")
+        row = await s.get(D.Server, 1)
+        ok(svc.ip_list(row.extra_ips) == ["9.9.9.9"], "адрес сохранён у сервера")
+        ok(row.price_kop == 27000 + 15000 and row.extra_ip_kop == 15000, "доп. IPv4 добавлен к продлению сервера")
 
     astra.status = {"status": "cancelled", "refunded": True}
     await svc.net_order(ctx, 2, 1, "add-ip")
     await asyncio.sleep(0.2)
     ok(await bal(2) == 100000 - 15000, "Astra отменила операцию — деньги вернулись")
     ok(any(u == 2 and "не получилось" in t for u, t in msgs), "клиент узнал об отмене")
+    async with D.session() as s:
+        ok((await s.get(D.Server, 1)).price_kop == 27000 + 15000, "отменённый адрес к продлению не добавлен")
+    astra.card["extra_ips"] = []
+    await svc.refresh_server(ctx, 700)
+    async with D.session() as s:
+        row = await s.get(D.Server, 1)
+        ok(row.price_kop == 27000 and row.extra_ip_kop == 0, "адрес сняли — продление снова без него")
 
     r = await svc.net_order(ctx, 2, 1, "ipv6-add")
     await asyncio.sleep(0.2)
