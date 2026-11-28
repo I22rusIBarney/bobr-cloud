@@ -79,7 +79,7 @@ async def main():
         async with D.session() as s:
             await save_settings(s, {"ev_sales_chat": "@bobr_sales", "ev_payments_chat": "-1001234567890", "ev_tickets_chat": "", "ev_referrals_on": False, "ev_alerts_chat": "@noaccess"})
             await set_secrets(s, {"yk_shop_id": "1", "yk_secret": "SUPERSECRET"})
-        info = (await c.get("/api/admin/events", headers=HA)).json(); ok(len(info["events"]) == 9 and any(e["key"] == "locations" for e in info["events"]), "9 типов событий в админке, есть «Локации»")
+        info = (await c.get("/api/admin/events", headers=HA)).json(); ok(len(info["events"]) == 10 and any(e["key"] == "locations" for e in info["events"]), "10 типов событий в админке, есть «Локации»")
         r = (await c.post("/api/admin/events/test", headers=HA, json={"event": "sales", "chat": "@bobr_sales"})).json(); ok(r["ok"] and POSTS[-1][0] == "@bobr_sales", "проверка канала событий")
         r = (await c.post("/api/admin/events/test", headers=HA, json={"event": "alerts", "chat": "@noaccess"})).json(); ok(not r["ok"] and "администратором" in r["error"], "понятная ошибка, если бот не в канале")
         POSTS.clear(); msgs.clear()
