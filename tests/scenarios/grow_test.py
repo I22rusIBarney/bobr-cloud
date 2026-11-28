@@ -90,6 +90,9 @@ async def main():
         # ── мониторинг
         state = {"up": False}
         async def probe(ip): return state["up"]
+        from app import outages
+        async def _org(): return "IP 203.0.113.9, AS64500 TestNet, Amsterdam, NL"
+        outages.origin = _org  # без запросов в интернет
         KB.clear()
         async with D.session() as s:
             x = await s.get(D.Server, sid); x.mon_quiet_until = None; await s.commit()
@@ -106,6 +109,13 @@ async def main():
         await monitor.tick(ctx, probe)
         ok(sum(1 for u, t in msgs if "снова отвечает" in t) == 2, "восстановление — сообщение обоим")
         ok({"monitor_down", "monitor_up"} <= {x["action"] for x in (await c.get(f"/api/me/servers/{sid}/log", headers=A)).json()}, "падение и восстановление в журнале")
+        ok(any(u == 1 and "Обрыв" in t and any(d == f"ot:{sid}" for row in rows for _, d in row) for u, t, rows in KB),
+           "админу — сообщение об обрыве с кнопкой обращения в Astra")
+        items = await outages.recent(sid)
+        ok(len(items) == 1 and items[0].ended_at and items[0].started_at < items[0].ended_at, "обрыв записан с началом и концом")
+        txt = await outages.ticket_text(sid)
+        ok("VPS №" in txt and "UTC" in txt and "Москве" in txt and "TestNet" in txt and "1 обр." in txt,
+           "обращение: номер у Astra, время с часовым поясом, провайдер, статистика")
         # выключен владельцем — не тревога
         state["up"] = False; KB.clear()
         async def stopped(sid_): return {"id": sid_, "status": "active", "power_status": "stopped"}

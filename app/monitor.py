@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from .db import Server, ServerShare, session, utcnow
 from .settings import load_settings
-from . import serverlog
+from . import outages, serverlog
 
 log = logging.getLogger(__name__)
 
@@ -95,22 +95,25 @@ async def tick(ctx, probe_fn=None) -> None:
         if up:
             if srv.mon_down_at:
                 await _recovered(ctx, srv)
-            elif srv.mon_fail:
-                await _set(srv.id, mon_fail=0)
+            elif srv.mon_fail or srv.mon_fail_at:
+                await _set(srv.id, mon_fail=0, mon_fail_at=None)
             continue
         fails = srv.mon_fail + 1
         if fails < FAILS_TO_ALERT or srv.mon_down_at:
-            await _set(srv.id, mon_fail=fails)
+            # время первой неудачной проверки — начало обрыва для обращения в Astra
+            await _set(srv.id, mon_fail=fails, **({"mon_fail_at": now} if not srv.mon_fail_at else {}))
             continue
         # сервер выключен владельцем — это не сбой
+        power = ""
         try:
             r = await ctx.astra.server(srv.astra_id)
-            if str(r.get("power_status", "")).lower() in ("stopped", "off", "shutoff", "poweroff"):
-                await _set(srv.id, mon_fail=0, mon_quiet_until=now + timedelta(minutes=30))
+            power = str(r.get("power_status", "") or "").lower()
+            if power in ("stopped", "off", "shutoff", "poweroff"):
+                await _set(srv.id, mon_fail=0, mon_fail_at=None, mon_quiet_until=now + timedelta(minutes=30))
                 continue
         except Exception:
             pass
-        await _down(ctx, srv)
+        await _down(ctx, srv, power)
 
 
 async def _set(sid: int, **vals) -> None:
@@ -122,9 +125,13 @@ async def _set(sid: int, **vals) -> None:
             await s.commit()
 
 
-async def _down(ctx, srv: Server) -> None:
+async def _down(ctx, srv: Server, power: str = "") -> None:
     await _set(srv.id, mon_fail=FAILS_TO_ALERT, mon_down_at=utcnow())
     await serverlog.add(srv.id, 0, "monitor_down")
+    try:
+        await outages.start(srv, srv.mon_fail_at or utcnow(), power)
+    except Exception:
+        log.warning("outage start %s failed", srv.id, exc_info=True)
     text = (f"🔴 <b>Сервер {html.escape(srv.name)} не отвечает</b>\n\nIP <code>{html.escape(srv.ip or '')}</code> — не отвечает уже несколько минут.\n\n"
             "Попробуйте перезагрузить его. Если не поможет — напишите в поддержку, разберёмся.")
     rows = [[("🔄 Перезагрузить", f"s:a:{srv.id}:reboot"), ("💬 В поддержку", "m:support")]]
@@ -134,11 +141,37 @@ async def _down(ctx, srv: Server) -> None:
 
 
 async def _recovered(ctx, srv: Server) -> None:
-    minutes = int((utcnow() - srv.mon_down_at).total_seconds() // 60)
-    await _set(srv.id, mon_fail=0, mon_down_at=None)
+    now = utcnow()
+    minutes = int((now - srv.mon_down_at).total_seconds() // 60)
+    await _set(srv.id, mon_fail=0, mon_down_at=None, mon_fail_at=None)
     await serverlog.add(srv.id, 0, "monitor_up", f"не отвечал {_dur(minutes)}")
     for tg in await _recipients(srv.id, srv.tg_id):
         await ctx.notify(tg, f"🟢 <b>Сервер {html.escape(srv.name)} снова отвечает</b>\n\nНе отвечал {_dur(minutes)}.")
+    try:
+        o = await outages.finish(srv.id, now)
+        await _tell_admins(ctx, srv, o)
+    except Exception:
+        log.warning("outage finish %s failed", srv.id, exc_info=True)
+
+
+async def _tell_admins(ctx, srv: Server, o) -> None:
+    """Админам — обрыв с временем и кнопкой «Обращение в Astra» (поддержка Astra просит время и провайдера)."""
+    from . import events
+    from .config import env
+
+    on, chat = await events.route("outages")
+    if not on:
+        return
+    span = ""
+    if o is not None:
+        span = f"\n🕒 {outages._span(o, outages.MSK)} МСК ({outages._dur(outages._mins(o, utcnow()))})"
+    text = (f"📡 <b>Обрыв: {html.escape(srv.name)}</b>\n\nAstra №<code>{srv.astra_id}</code> · IP <code>{html.escape(srv.ip or '')}</code>"
+            f"{span}\n📊 {outages.stats_line(await outages.recent(srv.id))}")
+    if chat and getattr(ctx, "post", None):
+        if await ctx.post(events._ref(chat), text + "\n\n<i>Обращение — в карточке сервера у администратора.</i>") is None:
+            return
+    for aid in env().admins:
+        await _send(ctx, aid, text, [[("📝 Обращение в Astra", f"ot:{srv.id}")]])
 
 
 async def set_monitor(tg_id: int, server_id: int, on: bool) -> bool:
