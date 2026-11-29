@@ -56,6 +56,11 @@ class SvcOwnerIn(BaseModel):
     tg_id: int
 
 
+class SvcReinstallIn(BaseModel):
+    tg_id: int
+    os: str = ""
+
+
 class SvcAutoIn(BaseModel):
     tg_id: int
     value: bool
@@ -277,6 +282,18 @@ def build_service_router(ctx: svc.Ctx) -> APIRouter:
             raise bad(ex)
         return {**await view(await owned(server_id, p.tg_id)), "pending": False}
 
+    @r.post("/servers/{server_id}/reinstall")
+    async def reinstall(server_id: int, p: SvcReinstallIn, _: None = Depends(auth)):
+        """Переустановить систему (как кнопка в bcloud): все данные на сервере стираются. Идёт 3–10 минут —
+        пока идёт, reinstalling=true; новый root-пароль — в GET /servers/{id} после окончания."""
+        await client(p.tg_id)
+        srv = await owned(server_id, p.tg_id)
+        try:
+            await svc.server_action(ctx, p.tg_id, server_id, "reinstall", {"os": (p.os or srv.os or "").strip()})
+        except UserError as ex:
+            raise bad(ex)
+        return await view(await owned(server_id, p.tg_id))
+
     @r.post("/servers/{server_id}/delete")
     async def delete(server_id: int, p: SvcOwnerIn, _: None = Depends(auth)):
         """Удалить сервер владельца (как кнопка «Удалить» в bcloud): возврат остатка — по настройкам bcloud."""
@@ -344,7 +361,8 @@ def _view(srv: Server) -> dict:
             "location": srv.location, "cpu": srv.cpu, "ram": srv.ram, "disk": srv.disk, "os": srv.os,
             "price_kop": srv.price_kop, "expires_at": srv.expires_at.isoformat() if srv.expires_at else None,
             "auto_renew": bool(srv.auto_renew), "bridge_role": srv.bridge_role or "", "bridge_peer": srv.bridge_peer or "",
-            "bridge_link": _ids(srv.bridge_link), "reinstalled_at": srv.reinstalled_at.isoformat() if srv.reinstalled_at else None}
+            "bridge_link": _ids(srv.bridge_link), "reinstalled_at": srv.reinstalled_at.isoformat() if srv.reinstalled_at else None,
+            "reinstalling": svc.reinstalling(srv)}
 
 
 def _ids(s: str | None) -> list[int]:
