@@ -50,6 +50,16 @@ async def main():
         assert r.status_code == 200 and r.json()["id"] != r1.json()["id"] and astra.creates == 2, "другой ref — новая покупка"
         assert (await c.get("/api/svc/balance", headers=H, params={"tg_id": 7})).json()["balance_kop"] < bal
 
+        # переустановка системы: чужой сервер — 404, свой — идёт (reinstalling) и видна в списке
+        sid = r1.json()["id"]
+        await c.get(f"/api/svc/servers/{sid}", headers=H, params={"tg_id": 7, "sync": 1})
+        r = await c.post(f"/api/svc/servers/{sid}/reinstall", headers=H, json={"tg_id": 9})
+        assert r.status_code in (403, 404), r.text
+        r = await c.post(f"/api/svc/servers/{sid}/reinstall", headers=H, json={"tg_id": 7})
+        assert r.status_code == 200 and r.json()["reinstalling"], r.text
+        lst = (await c.get("/api/svc/servers", headers=H, params={"tg_id": 7})).json()["servers"]
+        assert next(x for x in lst if x["id"] == sid)["reinstalling"]
+
         # заблокированный клиент ничего не может, в том числе переименовать
         r = await c.post(f"/api/svc/servers/{r1.json()['id']}/rename", headers=H, json={"tg_id": 8, "name": "чужой"})
         assert r.status_code == 403
