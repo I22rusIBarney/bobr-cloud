@@ -31,6 +31,8 @@ CONFIRM_DELAY = 20  # перепроверка перед сообщением �
 
 _state: dict[str, dict] = {}   # name → последний результат
 _last_run = 0.0
+_boot = time.time()   # сразу после запуска (обновления) сайт ещё поднимается — первую минуту ждём его, а не тревожим
+BOOT_GRACE = 90
 _nalog_cache: tuple[float, dict] | None = None
 _lock = asyncio.Lock()
 
@@ -102,8 +104,16 @@ async def _check_https(ctx) -> dict:
     url = env().public_url.rstrip("/")
     if not url.startswith("https://"):
         return _res(None, detail="нет HTTPS-адреса")
-    async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True) as c:
-        ms, r = await _timed(c.get(url + "/paid"))
+    while True:
+        try:
+            async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True) as c:
+                ms, r = await _timed(c.get(url + "/paid"))
+            if r.status_code == 200 or time.time() - _boot >= BOOT_GRACE:
+                break
+        except Exception:
+            if time.time() - _boot >= BOOT_GRACE:
+                raise
+        await asyncio.sleep(10)   # бот только что запущен: веб-сервер и Caddy ещё стартуют
     return _res(r.status_code == 200, ms, "" if r.status_code == 200 else f"ответ {r.status_code}")
 
 
