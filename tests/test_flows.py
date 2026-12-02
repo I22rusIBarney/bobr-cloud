@@ -228,7 +228,9 @@ async def main():
         price = lambda cat, idx: next(o["price_kop"] for o in cat["locations"][0]["offers"] if o["idx"] == idx)
         before = (await c.get("/api/me/catalog", headers=H4)).json()
         r = await c.post("/api/admin/users/4/markup", headers=HA, json={"no_markup": True})
-        ok(r.status_code == 200 and r.json()["repriced"] and r.json()["repriced"][0]["new_rub"] == 675, f"продление сервера пересчитано по себестоимости ({r.json().get('repriced')})")
+        async with D.session() as s:
+            kept = (await s.execute(select(D.Server).where(D.Server.astra_id == 777))).scalar_one().price_kop
+        ok(r.status_code == 200 and not r.json()["repriced"] and kept == 95000, "наценка не меняет цену продления уже купленного сервера")
         after = (await c.get("/api/me/catalog", headers=H4)).json()
         other = (await c.get("/api/me/catalog", headers=H5)).json()
         ok(price(after, 0) == 18800 and price(before, 0) == 27000 and price(other, 0) == 27000, f"цены без наценки только у этого клиента ({price(before,0)} → {price(after,0)}, у другого {price(other,0)})")
@@ -238,8 +240,13 @@ async def main():
         r = await c.post("/api/me/servers", headers=H4, json={"idx": 0, "location": "nl", "os": "ubuntu2404"})
         h4 = (await c.get("/api/me/history", headers=H4)).json()
         ok(any(x["kind"] == "purchase" and x["amount_rub"] == -188 for x in h4), "покупка списала себестоимость 188 ₽")
+        bought = max((await c.get("/api/me", headers=H4)).json()["servers"], key=lambda x: x["id"])
         r = await c.post("/api/admin/users/4/markup", headers=HA, json={"no_markup": False})
-        ok(all(x["new_rub"] >= 270 for x in r.json()["repriced"]), "при включении наценки цены продления вернулись")
+        again = next(x for x in (await c.get("/api/me", headers=H4)).json()["servers"] if x["id"] == bought["id"])
+        ok(bought["price_rub"] == 188 and again["price_rub"] == 188, f"сервер, купленный без наценки, продлевается по той же цене ({again['price_rub']})")
+        r = await c.post(f"/api/admin/servers/{bought['id']}/set_price", headers=HA, json={"price_rub": 200})
+        again = next(x for x in (await c.get("/api/me", headers=H4)).json()["servers"] if x["id"] == bought["id"])
+        ok(r.status_code == 200 and again["price_rub"] == 200, f"админ вручную меняет цену продления ({r.status_code} {r.text[:200]} {again['price_rub']})")
         # ───── оформление ─────
         r = await c.post("/api/admin/settings", headers=HA, json={"values": {"theme_effect": "halloween", "theme_bg": "aurora"}})
         ok(r.status_code == 200, "тема сохранена")

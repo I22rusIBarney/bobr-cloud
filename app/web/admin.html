@@ -928,7 +928,7 @@ function usersView() {
     list);
 }
 
-/* Наценка клиента: общая, своя или без наценки. Цены продления его серверов пересчитываются сразу. */
+/* Наценка клиента: общая, своя или без наценки. Действует на новые покупки, цены уже купленных серверов не меняет. */
 function markupSheet(c, reload) {
   UI.sheet('Наценка клиента', close => {
     let mode = c.no_markup ? 'none' : c.own_markup_pct != null ? 'custom' : 'default';
@@ -949,7 +949,7 @@ function markupSheet(c, reload) {
       const r = await UI.run(() => api(`users/${c.tg_id}/markup`, 'POST', { mode, pct: mode === 'custom' ? +inp.value : null }));
       if (r === undefined) return;
       close();
-      UI.toast(r.repriced.length ? `Сохранено, пересчитано серверов: ${r.repriced.length}` : 'Наценка сохранена');
+      UI.toast('Наценка сохранена — для новых покупок');
       reload();
     });
     paint();
@@ -1055,7 +1055,7 @@ function serverSheet(c, x, reload) {
     const loss = x.cost_rub && x.price_rub < x.cost_rub;
     return h('div', {},
       group(null, [
-        row({ title: 'Цена клиенту', detail: rub(x.price_rub) + ' / мес' }),
+        row({ title: 'Цена клиенту', sub: 'Изменить цену продления', detail: rub(x.price_rub) + ' / мес', onClick: () => { close(); priceSheet(c, x, reload); } }),
         x.cost_rub ? row({ title: 'Продление у Astra', detail: rub(x.cost_rub), right: loss ? h('span', { class: 'badge bad' }, 'в минус') : null }) : null,
       ].filter(Boolean)),
       group('Сервер', [
@@ -1089,6 +1089,25 @@ function serverSheet(c, x, reload) {
           const r = await call('delete', { refund: ans === 'r' }); if (r) { UI.toast(r.refund_rub ? 'Удалён, вернули ' + rub(r.refund_rub) : 'Сервер удалён'); done(); }
         } }),
       ].filter(Boolean).map(r => { if (!live) r.classList.add('is-disabled'); return r; }), 'Действия записываются в журнал сервера от вашего имени.'));
+  });
+}
+
+function priceSheet(c, x, reload) {
+  UI.sheet('Цена продления', close => {
+    const inp = h('input', { type: 'number', inputmode: 'decimal', step: '1', min: '1', 'aria-label': 'Цена в месяц, ₽' });
+    inp.value = x.price_rub;
+    const save = h('button', { class: 'btn', type: 'button' }, 'Сохранить');
+    save.onclick = UI.busy(save, async () => {
+      const v = +inp.value;
+      if (!(v > 0)) { UI.toast('Укажите цену больше нуля', true); return; }
+      const r = await UI.run(() => api(`servers/${x.id}/set_price`, 'POST', { price_rub: v }));
+      if (r === undefined) return;
+      close(); UI.toast(r.changed ? 'Новая цена ' + rub(r.price_rub) : 'Цена не изменилась'); reload();
+    });
+    return h('div', {},
+      group(x.name, [h('label', { class: 'field' }, h('span', {}, 'В месяц'), inp, h('span', { class: 'unit' }, '₽'))],
+        (x.cost_rub ? `Продление у Astra — ${rub(x.cost_rub)}. ` : '') + 'Клиенту придёт сообщение о новой цене. Оплаченный срок не меняется.'),
+      h('div', { class: 'actions' }, save));
   });
 }
 

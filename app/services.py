@@ -1339,7 +1339,7 @@ async def set_no_markup(tg_id: int, enabled: bool) -> dict:
 
 async def set_markup(tg_id: int, mode: str, pct: float | None = None) -> dict:
     """Наценка клиента: default — общая, custom — своя (pct), none — по себестоимости.
-    Сразу пересчитывает цену продления его текущих серверов."""
+    Действует только на новые покупки и апгрейды: цена продления уже купленных серверов не меняется."""
     if mode not in ("default", "custom", "none"):
         raise UserError("Неизвестный режим наценки.")
     if mode == "custom" and (pct is None or not (-50 <= float(pct) <= 1000)):
@@ -1350,19 +1350,8 @@ async def set_markup(tg_id: int, mode: str, pct: float | None = None) -> dict:
             raise UserError("Клиент не найден.")
         u.no_markup = mode == "none"
         u.markup_pct = float(pct) if mode == "custom" else None
-        cfg = await load_settings(s)
-        pcfg = user_price_cfg(cfg, u)
-        enabled = mode == "none"
-        rows = (await s.execute(select(Server).where(Server.tg_id == tg_id, Server.status != "deleted"))).scalars().all()
-        changed = []
-        for srv in rows:
-            if srv.cost_kop > 0:
-                new = sell_price_kop(srv.cost_kop / 100, pcfg) + int(srv.extra_ip_kop or 0)
-                if new != srv.price_kop:
-                    changed.append({"name": srv.name, "old_rub": srv.price_kop / 100, "new_rub": new / 100})
-                    srv.price_kop = new
         await s.commit()
-    return {"no_markup": bool(enabled), "mode": mode, "markup_pct": float(pct) if mode == "custom" else None, "repriced": changed}
+    return {"no_markup": mode == "none", "mode": mode, "markup_pct": float(pct) if mode == "custom" else None, "repriced": []}
 
 
 async def rename_server(ctx: Ctx, tg_id: int, server_id: int, name: str) -> str:

@@ -88,6 +88,27 @@ async def reprice(ctx, server_id: int, admin_id: int) -> dict:
     return {"price_rub": new / 100, "changed": True}
 
 
+async def set_price(ctx, server_id: int, price_rub: float, admin_id: int) -> dict:
+    """Админ вручную задаёт цену продления (например, вернуть цену, по которой сервер купили)."""
+    if not (0 < price_rub <= 1_000_000):
+        raise UserError("Укажите цену больше нуля.")
+    new = int(round(price_rub * 100))
+    async with session() as s:
+        row = await s.get(Server, server_id)
+        if row is None or row.status == "deleted":
+            raise UserError("Сервер не найден.")
+        old, tg_id, name, exp = row.price_kop, row.tg_id, row.name, row.expires_at
+        if new == old:
+            return {"price_rub": old / 100, "changed": False}
+        row.price_kop = new
+        await s.commit()
+    await serverlog.add(server_id, admin_id, "reprice", f"{fmt_rub(old)} → {fmt_rub(new)} (вручную)")
+    when = f" ({exp:%d.%m.%Y})" if exp else ""
+    await ctx.notify(tg_id, f"ℹ️ <b>Стоимость продления сервера {html.escape(name)}</b>\n\n"
+                            f"Со следующего продления{when} сервер будет стоить <b>{fmt_rub(new)}</b> в месяц вместо {fmt_rub(old)}.")
+    return {"price_rub": new / 100, "changed": True}
+
+
 async def reprice_all(ctx, admin_id: int) -> int:
     n = 0
     for x in await loss_servers():
