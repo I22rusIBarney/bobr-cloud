@@ -89,7 +89,12 @@ pull_image() {  # $1 — полный sha коммита. 0 — образ ск�
       return 0
     fi
     st="$(curl -fsS -m 10 "https://api.github.com/repos/$repo/actions/runs?head_sha=$sha&per_page=5" 2>/dev/null | tr -d ' \n' || true)"
-    [[ "$st" == *'"head_sha"'* ]] || { [[ $waited -gt 0 ]] && warn "Не дождался образа — собираю на сервере"; return 1; }
+    if [[ "$st" != *'"head_sha"'* ]]; then
+      # GitHub не ответил (лимит запросов без входа, сеть): не собираем сразу, а ждём готовый образ — обычно он будет через 2–3 минуты
+      (( waited == 0 )) && say "Не удалось узнать у GitHub, как идёт сборка, — жду готовый образ до 5 минут…"
+      (( waited >= 300 )) && { warn "Готовый образ так и не появился — собираю на сервере"; return 1; }
+      sleep 20; waited=$((waited + 20)); continue
+    fi
     [[ "$st" == *'"conclusion":"failure"'* ]] && return 2
     if [[ "$st" != *'"status":"queued"'* && "$st" != *'"status":"in_progress"'* && "$st" != *'"status":"waiting"'* ]]; then
       warn "Готового образа для этого сервера нет — собираю на месте"; return 1
