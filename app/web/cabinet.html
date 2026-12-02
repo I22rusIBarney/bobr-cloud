@@ -1590,32 +1590,49 @@ function newTicketView(serverId) {
 }
 
 function ticketView(id) {
-  const v = h('div', {}, UI.nav.backLink('Поддержка'), group(null, [h('div', { class: 'skeleton' })]));
+  const body = h('div', {}, group(null, [h('div', { class: 'skeleton' })]));
+  let cur = null, composer = null, closed = null;
+  const load = () => api('/tickets/' + id);
+  const reload = () => load().then(draw).catch(e => body.replaceChildren(h('div', { class: 'empty' }, icon('alert'), h('b', {}, 'Не удалось открыть'), e.message)));
+  const send = async txt => {
+    const r = await UI.run(() => api(`/tickets/${id}/messages`, 'POST', { text: txt }));
+    if (r === undefined) return false;
+    await reload(); return true;
+  };
+  const wrap = h('div', {}, UI.nav.backLink('Поддержка'), body);
+  // ответ поддержки появляется сам, без перезагрузки страницы
+  UI.poll(body, async () => { if (!cur) return; const t = await load(); if (t.last_id !== cur.last_id || t.status !== cur.status) draw(t); }, 5000);
   const draw = t => {
+    const fresh = !cur, newMsgs = cur && t.last_id !== cur.last_id, prevSeen = cur ? cur.last_id : 0;
+    const atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 120;
+    cur = t;
     const [st, c] = TST[t.status] || [t.status, ''];
-    const body = [UI.nav.backLink('Поддержка'),
+    const parts = [
       h('div', { style: 'margin:4px var(--gutter) 14px' },
         h('div', { style: 'font-size:22px;font-weight:700;letter-spacing:.35px;line-height:28px' }, t.subject),
         h('div', { style: 'display:flex;gap:8px;align-items:center;margin-top:6px;color:var(--hint);font-size:13px' },
           h('span', { class: 'badge ' + c }, st), '№ ' + t.id, t.server ? h('span', {}, t.server.flag + ' ' + t.server.name) : null)),
-      UI.chat(t.messages, ['client'], { admin: 'Поддержка' })];
-    if (t.status !== 'closed') body.push(h('div', { style: 'text-align:center;margin:4px 0 16px' },
+      UI.chat(t.messages, ['client'], { admin: 'Поддержка' }, fresh ? 0 : prevSeen)];
+    if (t.status !== 'closed') parts.push(h('div', { style: 'text-align:center;margin:4px 0 16px' },
       h('button', { class: 'btn plain', type: 'button', style: 'width:auto;display:inline-flex', onclick: async () => {
         const ok = await UI.ask({ title: 'Вопрос решён?', message: 'Закроем обращение. Если что-то понадобится — просто напишите снова.', buttons: [{ id: 'y', text: 'Да, закрыть' }] });
         if (ok && await UI.run(() => api(`/tickets/${id}/close`, 'POST'), 'Обращение закрыто') !== undefined) reload();
       } }, 'Вопрос решён')));
-    body.push(UI.composer(t.status === 'closed' ? 'Написать снова' : 'Сообщение', async txt => {
-      const r = await UI.run(() => api(`/tickets/${id}/messages`, 'POST', { text: txt }));
-      if (r === undefined) return false;
-      await reload(); return true;
-    }));
-    v.replaceChildren(...body);
+    body.replaceChildren(...parts);
+    // поле ввода создаём один раз — набранный текст не пропадёт, когда придёт новое сообщение
+    const isClosed = t.status === 'closed';
+    if (!composer || closed !== isClosed) {
+      const next = UI.composer(isClosed ? 'Написать снова' : 'Сообщение', send);
+      if (composer) { const old = composer.querySelector('textarea').value; next.querySelector('textarea').value = old; next.querySelector('textarea').dispatchEvent(new Event('input')); composer.replaceWith(next); }
+      else wrap.append(next);
+      composer = next; closed = isClosed;
+    }
     document.body.classList.add('has-composer');
-    requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
+    if (fresh || (newMsgs && atBottom)) requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
+    else if (newMsgs) UI.toast('Новое сообщение от поддержки');
   };
-  const reload = () => api('/tickets/' + id).then(draw).catch(e => v.replaceChildren(h('div', { class: 'empty' }, icon('alert'), h('b', {}, 'Не удалось открыть'), e.message)));
   reload();
-  return v;
+  return wrap;
 }
 
 // ───────── Профиль ─────────

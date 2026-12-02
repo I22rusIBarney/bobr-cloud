@@ -37,6 +37,7 @@ ROUTES: list[tuple[str, str, str, str]] = [
     ("POST", r"tickets/(?P<tid>\d+)/messages", "ticket", "Ответил в обращении"),
     ("POST", r"tickets/(?P<tid>\d+)/status", "ticket", "Изменил статус обращения"),
     ("POST", r"tickets/(?P<tid>\d+)/escalate", "ticket", "Передал обращение провайдеру"),
+    ("POST", r"tickets/(?P<tid>\d+)/server", "ticket", "Указал сервер обращения"),
     ("POST", r"promos", "promo", "Создал промокод"),
     ("PATCH", r"promos/(?P<pid>\d+)", "promo", "Включил или выключил промокод"),
     ("DELETE", r"promos/(?P<pid>\d+)", "promo", "Удалил промокод"),

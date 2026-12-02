@@ -1,7 +1,9 @@
 """Обращения в поддержку: переписка клиента с администратором и передача технических проблем провайдеру."""
 from __future__ import annotations
 
+import asyncio
 import html
+import time
 from urllib.parse import quote
 
 from sqlalchemy import func, select
@@ -35,6 +37,19 @@ def _ticket_dict(t: Ticket, last: TicketMessage | None = None, for_admin: bool =
     return d
 
 
+def _srv_brief(srv: Server | None) -> dict | None:
+    if srv is None:
+        return None
+    return {"id": srv.id, "name": srv.name, "flag": flag(srv.location), "ip": srv.ip, "astra_id": srv.astra_id}
+
+
+def _srv_line(srv: Server | None) -> str:
+    """Строка «по какому серверу» для уведомления администратору."""
+    if srv is None:
+        return "🖥 Сервер не указан"
+    return f"🖥 {flag(srv.location)} <b>{html.escape(srv.name)}</b> · <code>{html.escape(srv.ip or '—')}</code> · ID {srv.astra_id}"
+
+
 def _msg_dict(m: TicketMessage) -> dict:
     return {"id": m.id, "author": m.author, "text": m.text, "source": m.source, "created": m.created_at.isoformat()}
 
@@ -61,7 +76,9 @@ def _client_link(tid: int) -> str:
 
 async def _ping_admins(ctx: Ctx, text: str, tid: int) -> None:
     from . import events
-    await events.emit(ctx, "tickets", text, admin_url=_admin_link(tid))
+    # в канале — ссылка на бота: он пришлёт кнопку, открывающую обращение в админке
+    btn = (f"💬 Открыть обращение #{tid}", f"https://t.me/{ctx.bot_username}?start=ticket_{tid}") if ctx.bot_username else None
+    await events.emit(ctx, "tickets", text, admin_url=_admin_link(tid), channel_button=btn)
 
 
 # ───────────────────────── клиент ─────────────────────────
@@ -79,6 +96,7 @@ async def create(ctx: Ctx, tg_id: int, subject: str, text: str, server_id: int |
         n_open = (await s.execute(select(func.count()).select_from(Ticket).where(Ticket.tg_id == tg_id, Ticket.status != "closed"))).scalar_one()
         if n_open >= 5:
             raise UserError("У вас уже 5 открытых обращений. Дождитесь ответа или закройте решённые.")
+        srv = await s.get(Server, server_id) if server_id is not None else None
         t = Ticket(tg_id=tg_id, subject=subject, server_id=server_id, status="open", unread_admin=True)
         s.add(t)
         await s.flush()
@@ -86,7 +104,7 @@ async def create(ctx: Ctx, tg_id: int, subject: str, text: str, server_id: int |
         u = await s.get(User, tg_id)
         await s.commit()
     who = html.escape(u.first_name or (("@" + u.username) if u and u.username else str(tg_id))) if u else str(tg_id)
-    await _ping_admins(ctx, f"🆕 Обращение #{t.id} от {who}\n<b>{html.escape(t.subject)}</b>\n\n{html.escape(text[:600])}", t.id)
+    await _ping_admins(ctx, f"🆕 Обращение #{t.id} от {who}\n<b>{html.escape(t.subject)}</b>\n{_srv_line(srv)}\n\n{html.escape(text[:600])}", t.id)
     return t
 
 
@@ -110,6 +128,7 @@ async def get_client(tg_id: int, tid: int) -> dict:
     d = _ticket_dict(t)
     d["messages"] = [_msg_dict(m) for m in msgs]
     d["server"] = {"id": srv.id, "name": srv.name, "flag": flag(srv.location)} if srv else None
+    d["last_id"] = msgs[-1].id if msgs else 0
     return d
 
 
@@ -126,8 +145,9 @@ async def client_reply(ctx: Ctx, tg_id: int, tid: int, text: str, source: str = 
         t.unread_admin, t.updated_at = True, utcnow()
         await s.commit()
         subject = t.subject
+        srv = await s.get(Server, t.server_id) if t.server_id else None
     head = "🔁 Клиент снова открыл" if reopened else "💬 Новое сообщение в"
-    await _ping_admins(ctx, f"{head} обращении #{tid} «{html.escape(subject)}»\n\n{html.escape(text[:600])}", tid)
+    await _ping_admins(ctx, f"{head} обращении #{tid} «{html.escape(subject)}»\n{_srv_line(srv)}\n\n{html.escape(text[:600])}", tid)
 
 
 async def client_close(tg_id: int, tid: int) -> None:
@@ -164,6 +184,8 @@ async def list_admin(status: str = "") -> dict:
         rows = (await s.execute(q.order_by(Ticket.unread_admin.desc(), Ticket.updated_at.desc()).limit(100))).scalars().all()
         last = await _last_messages(s, [t.id for t in rows], include_notes=True)
         users = {u.tg_id: u for u in (await s.execute(select(User).where(User.tg_id.in_({t.tg_id for t in rows})))).scalars()} if rows else {}
+        sids = {t.server_id for t in rows if t.server_id}
+        srvs = {x.id: x for x in (await s.execute(select(Server).where(Server.id.in_(sids)))).scalars()} if sids else {}
         counts = dict((await s.execute(select(Ticket.status, func.count()).group_by(Ticket.status))).all())
         unread = (await s.execute(select(func.count()).select_from(Ticket).where(Ticket.unread_admin.is_(True)))).scalar_one()
     items = []
@@ -171,6 +193,7 @@ async def list_admin(status: str = "") -> dict:
         d = _ticket_dict(t, last.get(t.id), for_admin=True)
         u = users.get(t.tg_id)
         d["client"] = {"tg_id": t.tg_id, "username": u.username if u else None, "first_name": u.first_name if u else None}
+        d["server"] = _srv_brief(srvs.get(t.server_id))
         items.append(d)
     return {"items": items, "counts": counts, "unread": unread}
 
@@ -190,6 +213,7 @@ async def get_admin(tid: int) -> dict:
         cfg = await load_settings(s)
     d = _ticket_dict(t, for_admin=True)
     d["messages"] = [_msg_dict(m) for m in msgs]
+    d["last_id"] = msgs[-1].id if msgs else 0
     d["provider_support"] = cfg["provider_support"]
     d["client"] = {
         "tg_id": t.tg_id, "username": u.username if u else None, "first_name": u.first_name if u else None,
@@ -198,8 +222,155 @@ async def get_admin(tid: int) -> dict:
     }
     d["servers"] = [{"id": x.id, "astra_id": x.astra_id, "name": x.name, "status": x.status, "location": x.location, "flag": flag(x.location),
                      "ip": x.ip, "cpu": x.cpu, "ram": x.ram, "disk": x.disk, "os": os_label(x.os),
-                     "expires_at": x.expires_at.isoformat() if x.expires_at else None} for x in servers]
+                     "expires_at": x.expires_at.isoformat() if x.expires_at else None,
+                     "fup_mbit": x.fup_mbit if x.fup_until and x.fup_until > utcnow() else 0,
+                     "down_since": x.mon_down_at.isoformat() if x.mon_down_at else None} for x in servers]
     return d
+
+
+async def set_server(tid: int, server_id: int | None) -> None:
+    """Администратор указывает, по какому серверу обращение (клиент мог написать в чат, не выбрав сервер)."""
+    async with session() as s:
+        t = await s.get(Ticket, tid)
+        if t is None:
+            raise UserError("Обращение не найдено.")
+        if server_id is not None:
+            srv = await s.get(Server, server_id)
+            if srv is None or srv.tg_id != t.tg_id:
+                raise UserError("Это не сервер клиента.")
+        t.server_id = server_id
+        await s.commit()
+
+
+# ───────────────────────── проверка сервера ─────────────────────────
+
+PROBE_PORTS = (22, 80, 443)
+PROBE_ROUNDS = 5
+PROBE_TIMEOUT = 3.0
+
+
+async def _connect_ms(ip: str, port: int) -> tuple[str, float | None]:
+    """open — порт принял соединение, refused — отказ (хост в сети), silent — тишина до таймаута."""
+    t0 = time.perf_counter()
+    try:
+        _, w = await asyncio.wait_for(asyncio.open_connection(ip, port), PROBE_TIMEOUT)
+        ms = (time.perf_counter() - t0) * 1000
+        w.close()
+        try:
+            await w.wait_closed()
+        except Exception:
+            pass
+        return "open", ms
+    except ConnectionRefusedError:
+        return "refused", (time.perf_counter() - t0) * 1000
+    except (asyncio.TimeoutError, OSError):
+        return "silent", None
+
+
+async def probe_network(ip: str) -> dict:
+    """Несколько TCP-подключений с сервера бота: задержка, потери, какие порты отвечают."""
+    ports: dict[int, str] = {}
+    times: list[float] = []
+    sent = lost = 0
+    for _ in range(PROBE_ROUNDS):
+        res = await asyncio.gather(*(_connect_ms(ip, p) for p in PROBE_PORTS))
+        answered = [ms for st, ms in res if st != "silent" and ms is not None]
+        rank = {"silent": 0, "refused": 1, "open": 2}
+        for p, (st, _ms) in zip(PROBE_PORTS, res):
+            if rank[st] >= rank.get(ports.get(p, "silent"), 0):
+                ports[p] = st  # за все попытки запоминаем лучший ответ порта
+        sent += 1
+        if answered:
+            times.append(min(answered))
+        else:
+            lost += 1
+        await asyncio.sleep(0.3)
+    return {"ports": ports, "times": times, "sent": sent, "lost": lost}
+
+
+async def diagnose(ctx: Ctx, tid: int, server_id: int | None = None) -> dict:
+    """Проверка сервера обращения без доступа к нему: сеть с нашей стороны, состояние у провайдера, история обрывов."""
+    from . import outages
+    async with session() as s:
+        t = await s.get(Ticket, tid)
+        if t is None:
+            raise UserError("Обращение не найдено.")
+        srv = await s.get(Server, server_id or t.server_id) if (server_id or t.server_id) else None
+        if srv is None or srv.tg_id != t.tg_id:
+            raise UserError("Сначала укажите, по какому серверу обращение.")
+    checks: list[dict] = []
+
+    async def remote():
+        try:
+            return await asyncio.wait_for(ctx.astra.server(srv.astra_id), 15)
+        except Exception as ex:  # noqa: BLE001
+            return ex
+
+    net, r = await asyncio.gather(probe_network(srv.ip) if srv.ip else asyncio.sleep(0, None), remote())
+
+    # сеть
+    if not srv.ip:
+        checks.append({"title": "Сеть", "ok": None, "detail": "У сервера нет IP — проверять нечего."})
+    else:
+        ok_n = net["sent"] - net["lost"]
+        loss = round(net["lost"] * 100 / net["sent"])
+        if not ok_n:
+            checks.append({"title": "Сеть", "ok": False, "detail": f"Сервер не ответил ни на одну из {net['sent']} попыток (порты {', '.join(map(str, PROBE_PORTS))}). С нашей стороны он недоступен."})
+        else:
+            ts = net["times"]
+            avg = sum(ts) / len(ts)
+            jitter = max(ts) - min(ts)
+            bad = loss >= 20 or avg > 300 or jitter > 150
+            checks.append({"title": "Сеть", "ok": not bad,
+                           "detail": f"Отвечает: задержка {avg:.0f} мс (от {min(ts):.0f} до {max(ts):.0f}), потери {loss}%."
+                                     + (" Связь нестабильна." if bad else "")})
+        names = {"open": "открыт", "refused": "закрыт", "silent": "молчит"}
+        checks.append({"title": "Порты", "ok": None, "detail": ", ".join(f"{p} — {names.get(st, st)}" for p, st in net["ports"].items())})
+
+    # провайдер
+    if isinstance(r, Exception) or not isinstance(r, dict):
+        checks.append({"title": "У провайдера", "ok": None, "detail": "Astra сейчас не ответила — состояние неизвестно."})
+    else:
+        power = str(r.get("power_status") or "").lower()
+        status = str(r.get("status") or "")
+        off = power in ("stopped", "off", "shutoff", "poweroff")
+        checks.append({"title": "У провайдера", "ok": (status in ("", "active") and not off),
+                       "detail": "Статус: " + (status or "—") + (f", питание: {power}" if power else "") + (". Сервер выключен." if off else "")})
+        fup = r.get("fup")
+        if isinstance(fup, dict):
+            if fup.get("limited"):
+                from datetime import timedelta, timezone
+                from .astra import parse_dt
+                dt = parse_dt(fup.get("until"))
+                until = (dt.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m %H:%M") + " МСК") if dt else ""
+                checks.append({"title": "Скорость (Fair Use)", "ok": False,
+                               "detail": f"Провайдер урезал канал до {fup.get('limit_mbit') or '—'} Мбит/с" + (f" до {until}" if until else "")
+                                         + ": средняя загрузка за несколько часов была выше нормы. Скорее всего, это и есть причина."})
+            else:
+                checks.append({"title": "Скорость (Fair Use)", "ok": True, "detail": "Ограничения скорости от провайдера нет."})
+        else:
+            checks.append({"title": "Скорость (Fair Use)", "ok": None, "detail": "Провайдер не сообщил, ограничена ли скорость."})
+    try:
+        sni = await asyncio.wait_for(ctx.astra.sni_incidents(srv.astra_id), 10)
+        sni = [x for x in sni if x.get("binding_current") is not False and not x.get("is_closed")]
+        checks.append({"title": "Ограничения за SNI", "ok": not sni,
+                       "detail": f"Открытых ограничений: {len(sni)} — провайдер ограничил трафик за чужой SNI." if sni else "Нет."})
+    except Exception:  # noqa: BLE001
+        pass
+
+    # история
+    items = await outages.recent(srv.id)
+    checks.append({"title": "Обрывы", "ok": not srv.mon_down_at and len(items) < 3,
+                   "detail": ("Сейчас мониторинг считает сервер недоступным. " if srv.mon_down_at else "") + outages.stats_line(items)})
+
+    head = f"Проверка {srv.name} ({srv.ip or '—'})"
+    mark = {True: "✅", False: "⚠️", None: "•"}
+    text = head + ":\n" + "\n".join(f"{mark[c['ok']]} {c['title']}: {c['detail']}" for c in checks)
+    async with session() as s:
+        s.add(TicketMessage(ticket_id=tid, author="note", text=text))
+        await s.commit()
+    return {"server": _srv_brief(srv), "checks": checks, "text": text,
+            "note": "Пропускную способность изнутри сервера бот измерить не может — для этого нужен доступ к самой машине."}
 
 
 async def admin_reply(ctx: Ctx, tid: int, text: str, internal: bool = False) -> None:
