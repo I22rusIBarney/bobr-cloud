@@ -207,6 +207,18 @@ async def main():
         ok(r.status_code == 200 and any(x["title"] == "Сеть" and "потери 20%" in x["detail"] for x in dg["checks"]), f"проверка сервера: задержка и потери ({dg})")
         d2 = (await c.get(f"/api/admin/tickets/{t2.id}", headers=HA)).json()
         ok(d2["messages"][-1]["author"] == "note" and "Проверка" in d2["messages"][-1]["text"], "результат проверки сохранён заметкой")
+        # сбой узла у провайдера: машина в необычном состоянии и не отвечает
+        async def node_down(sid): return {"id": sid, "status": "active", "power_status": "libvirt_disconnect", "power_status_available": False}
+        async def dead_probe(ip): return {"ports": {22: "silent", 80: "silent", 443: "silent"}, "times": [], "sent": 5, "lost": 5}
+        old_srv, ctx.astra.server = ctx.astra.server, node_down
+        real_probe, tk.probe_network = tk.probe_network, dead_probe
+        try:
+            dg = (await c.post(f"/api/admin/tickets/{t2.id}/diagnose", headers=HA, json={})).json()
+        finally:
+            tk.probe_network, ctx.astra.server = real_probe, old_srv
+        ok(dg["provider_fault"] and "провайдер" in dg["verdict"] and any("libvirt_disconnect" in x["detail"] for x in dg["checks"]), f"сбой узла распознан как проблема провайдера ({dg['verdict']})")
+        e2 = (await c.post(f"/api/admin/tickets/{t2.id}/escalate", headers=HA, json={})).json()
+        ok("Наша проверка:" in e2["text"] and "libvirt_disconnect" in e2["text"], "в запрос провайдеру добавлен результат проверки")
         cl2 = (await c.get(f"/api/me/tickets/{t2.id}", headers=H4)).json()
         ok(all(m["author"] != "note" for m in cl2["messages"]) and cl2["last_id"] > 0, "клиент заметку с проверкой не видит")
         # ───── персонально без наценки ─────

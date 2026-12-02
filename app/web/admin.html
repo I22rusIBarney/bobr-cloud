@@ -1211,6 +1211,8 @@ function ticketView(id) {
     if (!r) return;
     const mark = { true: ['в норме', 'ok'], false: ['проблема', 'bad'] };
     UI.sheet('Проверка ' + r.server.name, close => h('div', {},
+      group(null, [row({ icon: r.provider_fault ? 'alert' : 'checkCircle', tile: r.provider_fault ? '#FF3B30' : '#34C759', title: r.verdict, cls: 'wrap' })]),
+      r.provider_fault ? h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', style: 'background:var(--warn)', onclick: () => { close(); escalate(t.server_id); } }, 'Передать в Astra')) : null,
       group(r.server.flag + ' ' + (r.server.ip || '—'), r.checks.map(c => row({ title: c.title, sub: c.detail, cls: 'wrap',
         right: c.ok === null || c.ok === undefined ? null : h('span', { class: 'badge ' + mark[c.ok][1] }, mark[c.ok][0]) })),
         r.note + ' Результат сохранён заметкой в переписке.'),

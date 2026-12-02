@@ -245,6 +245,8 @@ async def set_server(tid: int, server_id: int | None) -> None:
 # ───────────────────────── проверка сервера ─────────────────────────
 
 PROBE_PORTS = (22, 80, 443)
+OFF_STATES = ("stopped", "off", "shutoff", "poweroff")
+POWER_STATES = {"running", "paused", "suspended", *OFF_STATES}
 PROBE_ROUNDS = 5
 PROBE_TIMEOUT = 3.0
 
@@ -299,6 +301,7 @@ async def diagnose(ctx: Ctx, tid: int, server_id: int | None = None) -> dict:
         if srv is None or srv.tg_id != t.tg_id:
             raise UserError("Сначала укажите, по какому серверу обращение.")
     checks: list[dict] = []
+    provider_fault = False
 
     async def remote():
         try:
@@ -333,9 +336,23 @@ async def diagnose(ctx: Ctx, tid: int, server_id: int | None = None) -> dict:
     else:
         power = str(r.get("power_status") or "").lower()
         status = str(r.get("status") or "")
-        off = power in ("stopped", "off", "shutoff", "poweroff")
-        checks.append({"title": "У провайдера", "ok": (status in ("", "active") and not off),
-                       "detail": "Статус: " + (status or "—") + (f", питание: {power}" if power else "") + (". Сервер выключен." if off else "")})
+        off = power in OFF_STATES
+        # running/stopped — нормальные ответы; всё прочее (libvirt_disconnect и т. п.) или «состояние не прочитать» — сбой узла у Astra
+        odd = [x for x in (power,) if x and x not in POWER_STATES]
+        if status.lower() in ("error", "failed") or "libvirt" in status.lower() or "disconnect" in status.lower():
+            odd.append(status)
+        unreadable = r.get("power_status_available") is False
+        node_issue = bool(odd) or unreadable
+        detail = "Статус: " + (status or "—") + (f", питание: {power}" if power else "")
+        if off:
+            detail += ". Сервер выключен."
+        if odd:
+            detail += f". Необычное состояние «{odd[0]}» — похоже на сбой узла у провайдера."
+        elif unreadable:
+            detail += ". Astra не может прочитать состояние машины — возможен сбой узла."
+        checks.append({"title": "У провайдера", "ok": (status in ("", "active") and not off and not node_issue), "detail": detail})
+        if node_issue:
+            provider_fault = True
         fup = r.get("fup")
         if isinstance(fup, dict):
             if fup.get("limited"):
@@ -358,18 +375,33 @@ async def diagnose(ctx: Ctx, tid: int, server_id: int | None = None) -> dict:
     except Exception:  # noqa: BLE001
         pass
 
+    unreachable = bool(srv.ip) and net["sent"] == net["lost"]
+    running = isinstance(r, dict) and str(r.get("power_status") or "").lower() == "running"
+    if unreachable and running:
+        provider_fault = True  # машина «работает», но по сети недоступна — сеть или узел провайдера
+
     # история
     items = await outages.recent(srv.id)
     checks.append({"title": "Обрывы", "ok": not srv.mon_down_at and len(items) < 3,
                    "detail": ("Сейчас мониторинг считает сервер недоступным. " if srv.mon_down_at else "") + outages.stats_line(items)})
 
+    if provider_fault:
+        verdict = "Похоже на проблему на стороне провайдера — передайте обращение в Astra."
+    elif any(c["title"] == "Скорость (Fair Use)" and c["ok"] is False for c in checks):
+        verdict = "Скорость урезана провайдером по Fair Use — это ограничение, а не сбой."
+    elif unreachable:
+        verdict = "Сервер недоступен по сети. Если он не выключен — передайте обращение в Astra."
+    elif any(c["ok"] is False for c in checks):
+        verdict = "Есть отклонения — смотрите пункты с отметкой «проблема»."
+    else:
+        verdict = "С нашей стороны всё в норме. Возможно, дело в настройках на самом сервере."
     head = f"Проверка {srv.name} ({srv.ip or '—'})"
     mark = {True: "✅", False: "⚠️", None: "•"}
-    text = head + ":\n" + "\n".join(f"{mark[c['ok']]} {c['title']}: {c['detail']}" for c in checks)
+    text = head + ":\n" + verdict + "\n" + "\n".join(f"{mark[c['ok']]} {c['title']}: {c['detail']}" for c in checks)
     async with session() as s:
         s.add(TicketMessage(ticket_id=tid, author="note", text=text))
         await s.commit()
-    return {"server": _srv_brief(srv), "checks": checks, "text": text,
+    return {"server": _srv_brief(srv), "checks": checks, "text": text, "verdict": verdict, "provider_fault": provider_fault,
             "note": "Пропускную способность изнутри сервера бот измерить не может — для этого нужен доступ к самой машине."}
 
 
@@ -440,6 +472,11 @@ async def escalate(tid: int, server_id: int | None = None) -> dict:
         raise UserError("Выберите сервер, по которому вопрос.")
     client_msgs = [m["text"] for m in d["messages"] if m["author"] == "client"][-3:]
     text = escalation_text(d, server, client_msgs)
+    # последняя наша проверка этого сервера — провайдеру меньше переспрашивать
+    check = next((m["text"] for m in reversed(d["messages"]) if m["author"] == "note" and server
+                  and m["text"].startswith(f"Проверка {server['name']} ")), None)
+    if check:
+        text += "\n\nНаша проверка:\n" + check.split("\n", 1)[1]
     support = (d["provider_support"] or "").lstrip("@")
     async with session() as s:
         t = await s.get(Ticket, tid)
