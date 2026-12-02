@@ -48,8 +48,9 @@ def _ref(chat: str):
     return chat_ref(chat)
 
 
-async def emit(ctx, event: str, text: str, admin_url: str | None = None) -> None:
-    """text — готовый HTML. admin_url — кнопка «Открыть» (только в личке админов: в каналах мини-приложение не открыть)."""
+async def emit(ctx, event: str, text: str, admin_url: str | None = None, channel_button: tuple[str, str] | None = None) -> None:
+    """text — готовый HTML. admin_url — кнопка «Открыть» мини-приложения в личке админов.
+    channel_button — (текст, ссылка) для канала: там мини-приложение не открыть, поэтому ссылка на бота."""
     try:
         on, chat = await route(event)
     except Exception:
@@ -58,7 +59,7 @@ async def emit(ctx, event: str, text: str, admin_url: str | None = None) -> None
     if not on:
         return
     if chat and getattr(ctx, "post", None):
-        err = await ctx.post(_ref(chat), text)
+        err = await (ctx.post(_ref(chat), text, channel_button) if channel_button else ctx.post(_ref(chat), text))
         if err is None:
             return
         log.warning("event %s → %s: %s", event, chat, err)

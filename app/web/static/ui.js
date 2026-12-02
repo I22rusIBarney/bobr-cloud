@@ -224,19 +224,33 @@
     openLink(url) { try { if (tg) return tg.openLink(url); } catch (e) {} window.open(url, '_blank'); },
 
     /* Переписка: messages [{author, text, created}], mine — какие авторы «свои» (справа). */
-    chat(messages, mine, labels) {
+    chat(messages, mine, labels, seenId) {
       const box = UI.h('div', { class: 'chat' });
       let day = '';
       messages.forEach(m => {
+        // уже показанные сообщения при обновлении переписки не «въезжают» заново
+        const quiet = seenId && m.id <= seenId;
+        const n0 = box.childElementCount;
         const d = new Date(m.created), dd = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
         if (dd !== day) { day = dd; box.append(UI.h('div', { class: 'day-sep' }, dd)); }
         const t = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-        if (m.author === 'system') return box.append(UI.h('div', { class: 'msg sys' }, UI.h('div', { class: 'bubble' }, m.text + ' · ' + t)));
-        if (m.author === 'note') return box.append(UI.h('div', { class: 'msg note' }, UI.h('div', { class: 'bubble' }, UI.h('div', { class: 'who' }, (labels && labels.note) || 'Заметка'), m.text), UI.h('time', {}, t)));
-        const cls = mine.includes(m.author) ? 'mine' : 'theirs';
-        box.append(UI.h('div', { class: 'msg ' + cls }, UI.h('div', { class: 'bubble' }, m.text), UI.h('time', {}, (labels && labels[m.author] ? labels[m.author] + ' · ' : '') + t + (m.source === 'bot' ? ' · из чата' : ''))));
+        if (m.author === 'system') box.append(UI.h('div', { class: 'msg sys' }, UI.h('div', { class: 'bubble' }, m.text + ' · ' + t)));
+        else if (m.author === 'note') box.append(UI.h('div', { class: 'msg note' }, UI.h('div', { class: 'bubble' }, UI.h('div', { class: 'who' }, (labels && labels.note) || 'Заметка'), m.text), UI.h('time', {}, t)));
+        else box.append(UI.h('div', { class: 'msg ' + (mine.includes(m.author) ? 'mine' : 'theirs') }, UI.h('div', { class: 'bubble' }, m.text), UI.h('time', {}, (labels && labels[m.author] ? labels[m.author] + ' · ' : '') + t + (m.source === 'bot' ? ' · из чата' : ''))));
+        if (quiet) for (let i = n0; i < box.childElementCount; i++) box.children[i].style.animation = 'none';
       });
       return box;
+    },
+    /* Периодически вызывает fn, пока el на экране; на свёрнутой вкладке не тратит запросы. */
+    poll(el, fn, ms) {
+      let busy = false;
+      const id = setInterval(async () => {
+        if (!el.isConnected) return clearInterval(id);
+        if (document.hidden || busy) return;
+        busy = true; try { await fn(); } catch (e) {} finally { busy = false; }
+      }, ms || 5000);
+      const vis = () => { if (!el.isConnected) return document.removeEventListener('visibilitychange', vis); if (!document.hidden && !busy) { busy = true; Promise.resolve(fn()).catch(() => {}).finally(() => { busy = false; }); } };
+      document.addEventListener('visibilitychange', vis);
     },
     /* Поле ввода внизу экрана. onSend(text, extra) → Promise; extra — состояние доп. кнопки (например, «заметка»). */
     composer(placeholder, onSend, modeLabel) {

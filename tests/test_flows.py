@@ -188,6 +188,27 @@ async def main():
         from app import tickets as tk
         t2 = await tk.create(ctx, 4, "", "Как сменить ОС?", source="bot")
         ok(t2.subject.startswith("Как сменить ОС"), "тема берётся из первого сообщения")
+        # ───── сервер обращения на виду, проверка и живое обновление ─────
+        lst = (await c.get("/api/admin/tickets?status=", headers=HA)).json()
+        first = next(x for x in lst["items"] if x["id"] == tid)
+        ok(first["server"] and first["server"]["ip"] == "10.0.0.7", "в списке обращений виден сервер и его IP")
+        ok(any("10.0.0.7" in t for u, t, url in btns if f"ticket={tid}" in url), "в уведомлении админу указан сервер обращения")
+        d2 = (await c.get(f"/api/admin/tickets/{t2.id}", headers=HA)).json()
+        ok(d2["server_id"] is None and d2["last_id"] > 0, "обращение из чата — без сервера, есть номер последнего сообщения")
+        r = await c.post(f"/api/admin/tickets/{t2.id}/server", headers=HA, json={"server_id": 1}); ok(r.status_code == 400, "чужой сервер к обращению не привязать")
+        r = await c.post(f"/api/admin/tickets/{t2.id}/server", headers=HA, json={"server_id": sid}); ok(r.status_code == 200, "админ указал сервер обращения")
+        async def fake_probe(ip): return {"ports": {22: "open", 80: "refused", 443: "silent"}, "times": [40.0, 42.0, 45.0, 41.0], "sent": 5, "lost": 1}
+        real_probe, tk.probe_network = tk.probe_network, fake_probe
+        try:
+            r = await c.post(f"/api/admin/tickets/{t2.id}/diagnose", headers=HA, json={})
+        finally:
+            tk.probe_network = real_probe
+        dg = r.json()
+        ok(r.status_code == 200 and any(x["title"] == "Сеть" and "потери 20%" in x["detail"] for x in dg["checks"]), f"проверка сервера: задержка и потери ({dg})")
+        d2 = (await c.get(f"/api/admin/tickets/{t2.id}", headers=HA)).json()
+        ok(d2["messages"][-1]["author"] == "note" and "Проверка" in d2["messages"][-1]["text"], "результат проверки сохранён заметкой")
+        cl2 = (await c.get(f"/api/me/tickets/{t2.id}", headers=H4)).json()
+        ok(all(m["author"] != "note" for m in cl2["messages"]) and cl2["last_id"] > 0, "клиент заметку с проверкой не видит")
         # ───── персонально без наценки ─────
         async with D.session() as s:
             srv = (await s.execute(select(D.Server).where(D.Server.astra_id == 777))).scalar_one()

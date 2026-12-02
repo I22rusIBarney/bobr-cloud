@@ -43,6 +43,17 @@
   .an-table th:first-child, .an-table td:first-child { text-align: left; }
   .an-table th { color: var(--hint); font-weight: 500; }
   .an-wrap { overflow-x: auto; }
+  /* сервер, о котором обращение, — крупно и сразу под темой */
+  .ticket-srv { background: var(--cell); border-radius: 22px; box-shadow: var(--bezel), inset 0 0 0 1.5px var(--accent-ring); padding: 14px 16px 14px; }
+  .ticket-srv-top { display: flex; gap: 12px; align-items: center; }
+  .ticket-srv-flag { font-size: 34px; line-height: 1; }
+  .ticket-srv-name { font-size: 19px; font-weight: 700; line-height: 24px; }
+  .ticket-srv-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .ticket-srv-ip { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 4px; padding: 0; border: 0; background: none; cursor: pointer;
+    font-size: 24px; font-weight: 700; letter-spacing: .3px; color: var(--accent-text); }
+  .ticket-srv-ip svg { width: 18px; height: 18px; }
+  .ticket-srv-sub { font-size: 13px; color: var(--hint); line-height: 18px; }
+  .ticket-srv + .actions { margin: 10px 0 0; }
 </style>
 </head>
 <body>
@@ -1144,19 +1155,26 @@ let ticketFilter = 'active';
 
 function ticketsView() {
   const list = h('div', {}, group(null, [h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' })]));
-  api('tickets?status=' + ticketFilter).then(r => {
+  let sig = null;
+  const fill = r => {
+    sig = JSON.stringify(r.items.map(t => [t.id, t.status, t.updated, t.unread]));
     if (!r.items.length) { list.replaceChildren(h('div', { class: 'empty' }, icon('chat'), h('b', {}, ticketFilter === 'active' ? 'Все вопросы закрыты' : 'Пусто'), 'Новые обращения придут уведомлением в бота.')); return; }
     list.replaceChildren(group(null, r.items.map(t => {
       const [st, c] = TST[t.status] || [t.status, ''];
       const who = t.client.first_name || (t.client.username ? '@' + t.client.username : 'ID ' + t.tg_id);
       const last = t.last ? (t.last.author === 'admin' ? 'Вы: ' : t.last.author === 'note' ? 'Заметка: ' : '') + t.last.text : '';
-      const rr = row({ cls: 'wrap', title: h('span', {}, h('b', { style: 'font-weight:600' }, who), ' · ' + t.subject), sub: last + '\n' + UI.date(t.updated) + ' · № ' + t.id,
+      const srv = t.server ? t.server.flag + ' ' + t.server.name + ' · ' + (t.server.ip || '—') + '\n' : '';
+      const rr = row({ cls: 'wrap', title: h('span', {}, h('b', { style: 'font-weight:600' }, who), ' · ' + t.subject), sub: srv + last + '\n' + UI.date(t.updated) + ' · № ' + t.id,
         right: h('span', { style: 'display:flex;flex-direction:column;align-items:flex-end;gap:6px' }, h('span', { class: 'badge ' + c }, st), t.unread ? h('i', { class: 'unread-dot', 'aria-label': 'Непрочитано' }) : null),
         onClick: () => UI.nav.push(() => ticketView(t.id)) });
       rr.classList.add('has-icon'); rr.prepend(UI.avatar({ id: t.tg_id, first_name: t.client.first_name, username: t.client.username }, 36, avaSrc(t.tg_id)));
       return rr;
     })));
-  }).catch(e => list.replaceChildren(h('div', { class: 'empty' }, icon('alert'), h('b', {}, 'Не удалось загрузить'), e.message)));
+  };
+  const load = () => api('tickets?status=' + ticketFilter);
+  // новые обращения и ответы появляются в списке сами
+  UI.poll(list, async () => { const r = await load(); if (JSON.stringify(r.items.map(t => [t.id, t.status, t.updated, t.unread])) !== sig) fill(r); }, 10000);
+  load().then(fill).catch(e => list.replaceChildren(h('div', { class: 'empty' }, icon('alert'), h('b', {}, 'Не удалось загрузить'), e.message)));
   return h('div', {}, UI.nav.backLink('Управление'), h('h1', { class: 'large-title' }, 'Обращения'),
     UI.chips([{ value: 'active', label: 'В работе' }, { value: 'open', label: 'Ждут ответа' }, { value: 'provider', label: 'У провайдера' }, { value: 'answered', label: 'Ответили' }, { value: 'closed', label: 'Решённые' }, { value: '', label: 'Все' }],
       ticketFilter, v => { ticketFilter = v; UI.nav.refresh(); }),
@@ -1164,8 +1182,18 @@ function ticketsView() {
 }
 
 function ticketView(id) {
-  const v = h('div', {}, UI.nav.backLink('Обращения'), group(null, [h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' })]));
-  const reload = () => api('tickets/' + id).then(draw).catch(e => v.replaceChildren(h('div', { class: 'empty' }, icon('alert'), h('b', {}, 'Не удалось открыть'), e.message)));
+  const body = h('div', {}, group(null, [h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' })]));
+  let cur = null, seen = 0;
+  const load = () => api('tickets/' + id);
+  const reload = () => load().then(draw).catch(e => body.replaceChildren(h('div', { class: 'empty' }, icon('alert'), h('b', {}, 'Не удалось открыть'), e.message)));
+  // ответ клиента появляется сам: раз в 5 секунд смотрим, не пришло ли новое
+  const sig = t => t.last_id + ':' + t.status + ':' + t.server_id;
+  UI.poll(body, async () => { if (!cur) return; const t = await load(); if (sig(t) !== sig(cur)) draw(t); }, 5000);
+  const composer = UI.composer('Ответ клиенту', async (txt, internal) => {
+    const r = await UI.run(() => api(`tickets/${id}/messages`, 'POST', { text: txt, internal }), internal ? 'Заметка сохранена' : 'Ответ отправлен');
+    if (r === undefined) return false;
+    await reload(); return true;
+  }, 'Заметка');
   async function escalate(serverId) {
     const r = await UI.run(() => api(`tickets/${id}/escalate`, 'POST', { server_id: serverId || null }));
     if (!r) return;
@@ -1173,23 +1201,63 @@ function ticketView(id) {
     if (r.url) { try { UI.tg ? UI.tg.openTelegramLink(r.url) : UI.openLink(r.url); } catch (e) { UI.openLink(r.url); } }
     await reload();
   }
+  const pickServer = (t, title, then) => UI.sheet(title, close => group(null, t.servers.map(x => row({ flag: x.flag, title: x.name, sub: (x.ip || '—') + ' · ID ' + x.astra_id,
+    right: x.id === t.server_id ? h('span', { class: 'badge ok' }, 'выбран') : null, onClick: () => { close(); then(x.id); } }))));
+  async function setServer(sid) {
+    if (await UI.run(() => api(`tickets/${id}/server`, 'POST', { server_id: sid }), 'Сервер указан') !== undefined) reload();
+  }
+  async function diagnose(t) {
+    const r = await UI.run(() => api(`tickets/${id}/diagnose`, 'POST', { server_id: t.server_id }));
+    if (!r) return;
+    const mark = { true: ['в норме', 'ok'], false: ['проблема', 'bad'] };
+    UI.sheet('Проверка ' + r.server.name, close => h('div', {},
+      group(r.server.flag + ' ' + (r.server.ip || '—'), r.checks.map(c => row({ title: c.title, sub: c.detail, cls: 'wrap',
+        right: c.ok === null || c.ok === undefined ? null : h('span', { class: 'badge ' + mark[c.ok][1] }, mark[c.ok][0]) })),
+        r.note + ' Результат сохранён заметкой в переписке.'),
+      h('div', { class: 'actions' }, h('button', { class: 'btn tinted', type: 'button', onclick: () => UI.copy(r.text, 'Результат проверки') }, 'Скопировать'))));
+    reload();
+  }
+  function serverCard(t) {
+    const x = t.servers.find(s => s.id === t.server_id);
+    if (!x) {
+      if (!t.servers.length) return group('Сервер обращения', [row({ icon: 'server', tile: '#8E8E93', title: 'У клиента нет серверов' })]);
+      return group('Сервер обращения', [row({ icon: 'alert', tile: '#FF9500', title: 'Клиент не указал сервер', sub: 'Выберите, о каком сервере речь, — тогда можно будет проверить его и передать в Astra',
+        cls: 'wrap', onClick: () => t.servers.length === 1 ? setServer(t.servers[0].id) : pickServer(t, 'По какому серверу?', setServer) })]);
+    }
+    const st = SRV[x.status] || [x.status, ''];
+    const badges = [h('span', { class: 'badge ' + st[1] }, st[0])];
+    if (x.down_since) badges.push(h('span', { class: 'badge bad' }, 'не отвечает'));
+    if (x.fup_mbit) badges.push(h('span', { class: 'badge warn' }, 'скорость ≤ ' + x.fup_mbit + ' Мбит/с'));
+    const card = h('div', { class: 'ticket-srv' },
+      h('div', { class: 'ticket-srv-top' }, h('span', { class: 'ticket-srv-flag', 'aria-hidden': 'true' }, x.flag),
+        h('div', { class: 'grow' }, h('div', { class: 'ticket-srv-name' }, x.name), h('div', { class: 'ticket-srv-badges' }, ...badges))),
+      h('button', { class: 'ticket-srv-ip num', type: 'button', 'aria-label': 'Скопировать IP', onclick: () => { if (x.ip) UI.copy(x.ip, 'IP'); } }, x.ip || '—', icon('copy')),
+      h('div', { class: 'ticket-srv-sub' }, `ID у провайдера ${x.astra_id}  ·  ${x.cpu} vCPU, ${x.ram} ГБ, ${x.disk} ГБ  ·  ${x.os}`));
+    const check = h('button', { class: 'btn', type: 'button' }, 'Проверить сервер');
+    check.onclick = UI.busy(check, () => diagnose(t));
+    const btns = [check];
+    if (t.servers.length > 1) btns.push(h('button', { class: 'btn tinted', type: 'button', onclick: () => pickServer(t, 'Другой сервер', setServer) }, 'Другой сервер'));
+    return h('section', { class: 'group' }, h('div', { class: 'group-h' }, 'Сервер обращения'), card,
+      h('div', { class: 'actions' }, ...btns),
+      h('div', { class: 'group-f' }, 'Проверка с нашей стороны: отвечает ли сервер и с какой задержкой, его состояние у Astra, ограничение скорости и обрывы за месяц.'));
+  }
   function draw(t) {
+    const fresh = !cur, newMsgs = cur && t.last_id !== cur.last_id;
+    const prevSeen = cur ? cur.last_id : 0;
+    cur = t;
+    const atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 120;
     const c = t.client, [st, cl] = TST[t.status] || [t.status, ''];
     const who = c.first_name || (c.username ? '@' + c.username : 'ID ' + c.tg_id);
-    const srv = t.servers.find(x => x.id === t.server_id);
     const clientRow = row({ title: who, sub: (c.username ? '@' + c.username + ' · ' : '') + 'ID ' + c.tg_id + ' · баланс ' + rub(c.balance_rub) + ' · обращений ' + c.tickets,
       cls: 'wrap', onClick: () => UI.nav.push(() => clientView(c.tg_id)) });
     clientRow.classList.add('has-icon'); clientRow.prepend(UI.avatar({ id: c.tg_id, first_name: c.first_name, username: c.username }, 40, avaSrc(c.tg_id)));
-    const srvRows = t.servers.length ? t.servers.map(x => row({ flag: x.flag, cls: 'wrap', title: x.name + (x.id === t.server_id ? '  ·  по этому серверу' : ''),
+    const others = t.servers.filter(x => x.id !== t.server_id);
+    const srvRows = others.map(x => row({ flag: x.flag, cls: 'wrap', title: x.name,
       sub: `ID у провайдера ${x.astra_id}  ·  ${x.ip || '—'}\n${x.cpu} vCPU, ${x.ram} ГБ, ${x.disk} ГБ, ${x.os}  ·  ${(SRV[x.status] || [x.status])[0]}`,
-      right: h('button', { class: 'icon-btn', type: 'button', style: 'border:0;background:none;color:var(--accent-text);padding:8px;cursor:pointer', 'aria-label': 'Скопировать IP', onclick: e => { e.stopPropagation(); if (x.ip) UI.copy(x.ip, 'IP'); } }, icon('copy')) }))
-      : [row({ title: 'У клиента нет серверов' })];
+      right: h('button', { class: 'icon-btn', type: 'button', style: 'border:0;background:none;color:var(--accent-text);padding:8px;cursor:pointer', 'aria-label': 'Скопировать IP', onclick: e => { e.stopPropagation(); if (x.ip) UI.copy(x.ip, 'IP'); } }, icon('copy')) }));
     const toProvider = h('button', { class: 'btn', type: 'button', style: 'background:var(--warn)' }, 'Передать в Astra');
     toProvider.onclick = UI.busy(toProvider, async () => {
-      if (!t.server_id && t.servers.length > 1) {
-        UI.sheet('По какому серверу?', close => group(null, t.servers.map(x => row({ flag: x.flag, title: x.name, sub: (x.ip || '—') + ' · ID ' + x.astra_id, onClick: () => { close(); escalate(x.id); } }))));
-        return;
-      }
+      if (!t.server_id && t.servers.length > 1) { pickServer(t, 'По какому серверу?', escalate); return; }
       await escalate(t.server_id);
     });
     const done = h('button', { class: 'btn tinted', type: 'button' }, t.status === 'closed' ? 'Открыть снова' : 'Решено');
@@ -1197,25 +1265,21 @@ function ticketView(id) {
       const next = t.status === 'closed' ? 'open' : 'closed';
       if (await UI.run(() => api(`tickets/${id}/status`, 'POST', { status: next }), next === 'closed' ? 'Отмечено как решённое' : 'Открыто снова') !== undefined) reload();
     });
-    v.replaceChildren(
-      UI.nav.backLink('Обращения'),
+    body.replaceChildren(
       h('div', { style: 'margin:4px var(--gutter) 16px' },
         h('div', { style: 'font-size:22px;font-weight:700;letter-spacing:.35px;line-height:28px' }, t.subject),
         h('div', { style: 'display:flex;gap:8px;align-items:center;margin-top:6px;color:var(--hint);font-size:13px' }, h('span', { class: 'badge ' + cl }, st), '№ ' + t.id + ' · ' + UI.date(t.created))),
+      serverCard(t),
       group('Клиент', [clientRow]),
-      group('Серверы клиента', srvRows),
+      others.length ? group(t.server_id ? 'Другие серверы клиента' : 'Серверы клиента', srvRows) : null,
       h('div', { class: 'actions' }, done, toProvider),
       h('div', { class: 'group-f', style: 'margin:-22px var(--gutter) 22px' }, `«Передать в Astra» скопирует технический запрос (ID сервера, IP, конфигурация и суть проблемы — без данных клиента) и откроет чат @${t.provider_support} с этим текстом. Останется нажать «Отправить».`),
-      UI.chat(t.messages, ['admin'], { client: who, note: 'Заметка (видите только вы)' }),
-      UI.composer('Ответ клиенту', async (txt, internal) => {
-        const r = await UI.run(() => api(`tickets/${id}/messages`, 'POST', { text: txt, internal }), internal ? 'Заметка сохранена' : 'Ответ отправлен');
-        if (r === undefined) return false;
-        await reload(); return true;
-      }, 'Заметка'));
-    requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
+      UI.chat(t.messages, ['admin'], { client: who, note: 'Заметка (видите только вы)' }, fresh ? 0 : prevSeen));
+    if (fresh || (newMsgs && atBottom)) requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
+    else if (newMsgs) UI.toast('Новое сообщение в переписке');
   }
   reload();
-  return v;
+  return h('div', {}, UI.nav.backLink('Обращения'), body, composer);
 }
 
 // ───────── оформление ─────────

@@ -331,6 +331,14 @@ def home_kb(is_admin: bool = False) -> InlineKeyboardMarkup:
 async def start(m: Message, state: FSMContext):
     await state.clear()
     arg = (m.text or "").split(maxsplit=1)[1] if " " in (m.text or "") else ""
+    if re.fullmatch(r"ticket_\d+", arg):  # кнопка «Открыть обращение» из канала событий
+        tid = int(arg[7:])
+        base = env().public_url.rstrip("/")
+        is_adm = m.from_user.id in env().admins
+        url = f"{base}/admin?ticket={tid}" if is_adm else f"{base}/app?ticket={tid}"
+        if url.startswith("https://"):
+            kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"💬 Открыть обращение #{tid}", web_app=WebAppInfo(url=url))]])
+            return await m.answer(f"Обращение #{tid}", reply_markup=kb)
     if re.fullmatch(r"loc_[a-z]{2,8}", arg):  # кнопка «Собрать сервер» из рассылки о новой локации
         try:
             return await tariffs_screen(m, arg[4:], m.from_user.id)
@@ -1548,8 +1556,10 @@ def make_poster(bot: Bot):
                 return str(ex)
         return err
 
-    async def post(chat, text: str) -> str | None:
-        return await _send(lambda: bot.send_message(chat, text, parse_mode="HTML", disable_web_page_preview=True))
+    async def post(chat, text: str, button: tuple[str, str] | None = None) -> str | None:
+        """button — (текст, https-ссылка): в каналах мини-приложение не открыть, поэтому обычная ссылка."""
+        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=button[0], url=button[1])]]) if button else None
+        return await _send(lambda: bot.send_message(chat, text, parse_mode="HTML", disable_web_page_preview=True, reply_markup=kb))
 
     async def post_file(chat, path: str, caption: str) -> str | None:
         return await _send(lambda: bot.send_document(chat, FSInputFile(path), caption=caption[:1000]))

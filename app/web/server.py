@@ -121,6 +121,10 @@ class EscalateIn(BaseModel):
     server_id: int | None = None
 
 
+class TicketServerIn(BaseModel):
+    server_id: int | None = None
+
+
 class BackupKeyIn(BaseModel):
     key: str = ""        # пусто — сгенерировать новый
     off: bool = False    # убрать ключ: копии снова без секретов и без шифрования
@@ -870,6 +874,21 @@ def build_app(ctx: svc.Ctx) -> FastAPI:
         except UserError as ex:
             raise bad(ex)
         return {"ok": True}
+
+    @app.post("/api/admin/tickets/{tid}/server")
+    async def admin_ticket_server(tid: int, p: TicketServerIn, _: dict = Depends(admin)):
+        try:
+            await tk.set_server(tid, p.server_id)
+        except UserError as ex:
+            raise bad(ex)
+        return {"ok": True}
+
+    @app.post("/api/admin/tickets/{tid}/diagnose")
+    async def admin_ticket_diagnose(tid: int, p: TicketServerIn, _: dict = Depends(admin)):
+        try:
+            return await tk.diagnose(ctx, tid, p.server_id)
+        except UserError as ex:
+            raise bad(ex)
 
     @app.post("/api/admin/tickets/{tid}/escalate")
     async def admin_ticket_escalate(tid: int, p: EscalateIn, _: dict = Depends(admin)):
