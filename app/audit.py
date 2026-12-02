@@ -58,7 +58,7 @@ SHOW = {
     "delta_rub": "сумма ₽", "banned": "заблокирован", "enabled": "включено", "mode": "режим", "pct": "%", "no_markup": "без наценки",
     "to": "куда", "refund": "с возвратом", "charge": "за счёт клиента", "code": "код", "kind": "вид", "value": "значение",
     "max_uses": "использований", "days": "дней", "active": "активен", "status": "статус", "audience": "кому", "text": "текст",
-    "internal": "внутренняя заметка", "server_id": "сервер", "on": "включено", "hour": "час",
+    "internal": "внутренняя заметка", "price_rub": "цена ₽", "server_id": "сервер", "on": "включено", "hour": "час",
 }
 _NAMES = {"yookassa": "ЮKassa", "platega": "Platega", "nalog": "«Мой налог»"}
 
