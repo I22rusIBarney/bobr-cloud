@@ -60,8 +60,36 @@ Unit=bcloud-auto.service
 [Install]
 WantedBy=multi-user.target
 EOF2
+  # Доступ по SSH из админки: бот пишет data/ssh-mode, а bcloud _ssh открывает или закрывает порт в ufw —
+  # сразу по изменению файла и раз в минуту (закрыть по истечении времени, аварийно открыть, если бот лежит)
+  cat > /etc/systemd/system/bcloud-ssh.service <<'EOF2'
+[Unit]
+Description=Bobr Cloud: доступ по SSH из админки
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bcloud _ssh
+EOF2
+  cat > /etc/systemd/system/bcloud-ssh.timer <<'EOF2'
+[Unit]
+Description=Bobr Cloud: проверка доступа по SSH раз в минуту
+[Timer]
+OnBootSec=30
+OnUnitActiveSec=60
+AccuracySec=5
+[Install]
+WantedBy=timers.target
+EOF2
+  cat > /etc/systemd/system/bcloud-ssh.path <<EOF2
+[Unit]
+Description=Bobr Cloud: переключение SSH из админки
+[Path]
+PathModified=${dir}/data/ssh-mode
+Unit=bcloud-ssh.service
+[Install]
+WantedBy=multi-user.target
+EOF2
   systemctl daemon-reload >/dev/null 2>&1 || true
-  systemctl enable --now bcloud-auto.timer bcloud-update-now.path >/dev/null 2>&1 || true
+  systemctl enable --now bcloud-auto.timer bcloud-update-now.path bcloud-ssh.timer bcloud-ssh.path >/dev/null 2>&1 || true
 }
 
 # версия для админки: коммит, дата, заголовок; откуда обновляться
@@ -413,6 +441,91 @@ EOF
   warn "Не закрывайте эту сессию: откройте новое окно и проверьте, что входите на сервер."
 }
 
+# ───────── доступ по SSH (переключатель в админке) ─────────
+SSH_DOWN_LIMIT=900   # бот не работает 15 минут, а SSH закрыт — открываем, чтобы не остаться без доступа
+
+ssh_ports() {  # порт из настроек sshd и все, на которых он реально слушает
+  local p; p="$(ssh_port)"
+  { echo "${p:-22}"; ss -tlnpH 2>/dev/null | awk '/sshd/{n=split($4,a,":"); print a[n]}'; } | grep -E '^[0-9]+$' | sort -un
+}
+ssh_is_open() {  # есть ли разрешающее правило ufw хотя бы для одного порта SSH
+  local st p; st="$(ufw status 2>/dev/null || true)"
+  for p in "$@"; do
+    printf '%s\n' "$st" | grep -qE "^(${p}(/tcp)?|OpenSSH)( \(v6\))? +ALLOW" && return 0
+  done
+  return 1
+}
+ssh_want_write() {  # $1 — режим, $2 — причина: файл пишет root, но читать и подменять его должен бот
+  printf '{"mode":"%s","ts":%s,"by":"%s"}\n' "$1" "$(date +%s)" "$2" > data/ssh-mode.tmp
+  chown --reference=data data/ssh-mode.tmp 2>/dev/null || true; chmod 644 data/ssh-mode.tmp
+  mv -f data/ssh-mode.tmp data/ssh-mode
+}
+ssh_state_write() {  # $1 supported(true/false) $2 open(true/false) $3 порты $4 причина
+  printf '{"ts":%s,"supported":%s,"open":%s,"ports":"%s","reason":"%s"}\n' "$(date +%s)" "$1" "$2" "$3" "$4" > data/ssh-state.tmp
+  chown --reference=data data/ssh-state.tmp 2>/dev/null || true; chmod 644 data/ssh-state.tmp
+  mv -f data/ssh-state.tmp data/ssh-state
+}
+
+ssh_apply() {
+  mkdir -p data
+  exec 9>/run/bcloud-ssh.lock; flock -w 30 9 || return 0
+  local mode="" until="" now reason="" ports plist p running since
+  now="$(date +%s)"
+  mapfile -t ports < <(ssh_ports); plist="$(IFS=,; echo "${ports[*]}")"
+  # переключать умеем только при включённом ufw (bcloud harden)
+  if [[ ! -f data/.hardened ]] || ! command -v ufw >/dev/null || ! ufw status 2>/dev/null | grep -q "Status: active"; then
+    ssh_state_write false true "$plist" ""; return 0
+  fi
+  if [[ -f data/ssh-mode ]]; then
+    mode="$(sed -n 's/.*"mode" *: *"\([a-z]*\)".*/\1/p' data/ssh-mode)"
+    until="$(sed -n 's/.*"until" *: *\([0-9]*\).*/\1/p' data/ssh-mode)"
+  fi
+  if [[ "$mode" == open && -n "$until" ]] && (( now >= until )); then
+    mode=closed; reason=timer; ssh_want_write closed timer
+  fi
+  if [[ "$mode" == closed ]]; then   # аварийно: бот лежит — открываем, иначе не останется способа открыть
+    running="$(docker inspect -f '{{.State.Running}}' "$(compose ps -q bot 2>/dev/null | head -1)" 2>/dev/null || true)"
+    if [[ "$running" == true ]]; then rm -f data/.ssh-bot-down
+    else
+      [[ -f data/.ssh-bot-down ]] || echo "$now" > data/.ssh-bot-down
+      since="$(cat data/.ssh-bot-down 2>/dev/null || echo "$now")"
+      if (( now - since >= SSH_DOWN_LIMIT )); then
+        mode=open; reason=bot_down; ssh_want_write open bot_down; rm -f data/.ssh-bot-down
+        logger -t bcloud "бот не работает 15 минут — SSH открыт аварийно"
+      fi
+    fi
+  fi
+  case "$mode" in
+    closed)
+      for p in "${ports[@]}"; do
+        ufw delete allow "${p}/tcp" >/dev/null 2>&1 || true
+        ufw delete allow "${p}" >/dev/null 2>&1 || true
+        [[ "$p" == 22 ]] && { ufw delete allow OpenSSH >/dev/null 2>&1 || true; }
+      done ;;
+    open)
+      ssh_is_open "${ports[@]}" || for p in "${ports[@]}"; do ufw allow "${p}/tcp" comment 'SSH' >/dev/null; done ;;
+  esac
+  # причину (время вышло / бот не работал) помним, пока админ сам не выберет режим
+  if [[ -z "$reason" ]]; then
+    reason="$(sed -n 's/.*"by":"\(timer\|bot_down\)".*/\1/p' data/ssh-mode 2>/dev/null || true)"
+  fi
+  # без файла режима ничего не меняем — только сообщаем боту, как сейчас
+  if ssh_is_open "${ports[@]}"; then ssh_state_write true true "$plist" "$reason"
+  else ssh_state_write true false "$plist" "$reason"; fi
+}
+
+ssh_cmd() {  # bcloud ssh open|close|status — на случай, если вы в консоли VNC
+  case "${1:-status}" in
+    open)  ssh_want_write open cli; ssh_apply; ok "SSH открыт (порт: $(ssh_ports | paste -sd,))" ;;
+    close) ssh_want_write closed cli; ssh_apply
+           mapfile -t ps < <(ssh_ports)
+           ssh_is_open "${ps[@]}" && warn "Не удалось закрыть: проверьте ufw status" || ok "SSH закрыт файрволом. Открыть: bcloud ssh open или в админке" ;;
+    status) mapfile -t ps < <(ssh_ports)
+            ssh_is_open "${ps[@]}" && ok "SSH открыт (порт: $(ssh_ports | paste -sd,))" || warn "SSH закрыт файрволом. Открыть: bcloud ssh open" ;;
+    *) die "bcloud ssh open | close | status" ;;
+  esac
+}
+
 security_status() {
   say "${C_B}Файрвол${C_0}"; ufw status 2>/dev/null | sed -n '1,12p' || warn "UFW не установлен — bcloud harden"
   say; say "${C_B}fail2ban (SSH)${C_0}"
@@ -420,6 +533,9 @@ security_status() {
   say; say "${C_B}SSH${C_0}"
   sshd_conf | grep -E '^(port|passwordauthentication|permitrootlogin|maxauthtries) ' || true
   [[ "$(sshd_conf | awk '/^passwordauthentication /{print $2}')" == "yes" ]] && warn "Вход по паролю разрешён: настройте SSH-ключ и запустите bcloud harden"
+  say; say "${C_B}Доступ по SSH${C_0}"
+  mapfile -t ps < <(ssh_ports)
+  ssh_is_open "${ps[@]}" && ok "Открыт — закрыть можно в админке или bcloud ssh close" || warn "Закрыт файрволом — открыть: bcloud ssh open"
   say; say "${C_B}Обновления безопасности${C_0}"
   grep -q 'Unattended-Upgrade "1"' /etc/apt/apt.conf.d/20auto-upgrades 2>/dev/null && ok "Автообновления включены" || warn "Автообновления выключены"
 }
@@ -436,6 +552,7 @@ ${C_B}bcloud${C_0} — управление Bobr Cloud
   bcloud restore Ф восстановить базу из копии (файл из Telegram *.db.gz или bot.db; зашифрованную *.bcb — в админке)
   bcloud harden    защитить сервер: файрвол, fail2ban, SSH, автообновления
   bcloud security  состояние защиты: файрвол, блокировки, вход по паролю
+  bcloud ssh open|close  открыть или закрыть вход по SSH (то же, что переключатель в админке)
   bcloud vnc ДОМЕН консоль VNC под своим поддоменом (bcloud vnc off — выключить)
   bcloud api-token токен служебного API для своих ботов (new — выпустить новый, off — выключить)
   bcloud site      сайты других программ за HTTPS bcloud (bcloud site add ИМЯ ДОМЕН АДРЕС)
@@ -516,6 +633,8 @@ case "${1:-install}" in
     exit 0 ;;
   harden)   harden; exit 0 ;;
   security) security_status; exit 0 ;;
+  ssh)      ssh_cmd "${2:-status}"; exit 0 ;;
+  _ssh)     ssh_apply; exit 0 ;;
   vnc)      vnc_domain_cmd "${2:-}"; exit 0 ;;
   api-token) api_token_cmd "${2:-}"; exit 0 ;;
   site)     site_cmd "${2:-}" "${3:-}" "${4:-}" "${5:-}"; exit 0 ;;

@@ -534,6 +534,7 @@ function healthView() {
     const secRows = [row({ icon: 'shield', tile: hd ? '#34C759' : '#FF3B30', title: hd ? 'Защита включена' : 'Защита не настроена', cls: 'wrap',
       sub: hd ? `bcloud harden от ${UI.date(new Date(hd.ts * 1000).toISOString()).split(',')[0]} · SSH-порт ${hd.ssh_port} · вход по паролю ${hd.password_login ? 'разрешён' : 'запрещён'}` : 'Выполните на сервере: bcloud harden' })];
     if (hd) {
+      secRows.push(...sshRows(sec.ssh || {}, () => setTimeout(() => load(false), 4000)));
       secRows.push(row({ title: 'Заблокировано IP за сутки', detail: String(sec.bans_24h || 0) }));
       (sec.logins || []).slice(0, 5).forEach(l => secRows.push(row({ title: `Вход: ${l.user}`, sub: l.ip + (l.new ? ' · новый IP' : ''), detail: UI.date(new Date(l.ts * 1000).toISOString()) })));
     }
@@ -549,6 +550,26 @@ function healthView() {
   btn.onclick = UI.busy(btn, () => load(true));
   load(false);
   return h('div', {}, UI.nav.backLink('Управление'), h('h1', { class: 'large-title' }, 'Состояние'), h('div', { style: 'margin:0 var(--gutter) 22px' }, btn), box);
+}
+
+// доступ по SSH: бот пишет режим, служба на сервере открывает или закрывает порт в файрволе
+function sshRows(ss, reload) {
+  if (!ss.agent) return [row({ icon: 'terminal', tile: '#8E8E93', title: 'Вход по SSH', cls: 'wrap',
+    sub: 'Переключатель появится, когда на сервере заработает служба управления SSH — она ставится сама при обновлении бота (bcloud update).' })];
+  const hm = t => new Date(t * 1000).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
+  const want = ss.mode === 'closed' ? 'closed' : ss.until ? 'temp' : 'open';
+  const pending = ss.mode && (ss.mode === 'closed') === ss.open;
+  const state = pending ? 'Применяется…' : ss.open ? 'Открыт' + (ss.until ? ' до ' + hm(ss.until) : '') + (ss.reason === 'bot_down' ? ' · открыт сам: бот не работал' : '') : 'Закрыт файрволом';
+  const seg = UI.segmented([['open', 'Открыт'], ['temp', 'На 1 час'], ['closed', 'Закрыт']].map(([value, label]) => ({ value, label })), want, async v => {
+    if (v === 'closed' && !await UI.ask({ title: 'Закрыть SSH?', message: 'Порт SSH закроется файрволом: войти на сервер можно будет, только открыв его здесь или через консоль VNC у провайдера. Бот продолжит работать, открытые сеансы не оборвутся.', buttons: [{ id: 'y', text: 'Закрыть', type: 'destructive' }] })) { reload(); return; }
+    const r = await UI.run(() => api('security/ssh', 'POST', v === 'temp' ? { mode: 'open', minutes: 60 } : { mode: v }),
+      v === 'closed' ? 'SSH закроется через несколько секунд' : v === 'temp' ? 'SSH открыт на час' : 'SSH открыт');
+    reload();
+    return r;
+  });
+  return [row({ icon: ss.open === false ? 'key' : 'terminal', tile: ss.open === false ? '#34C759' : '#FF9500', title: 'Вход по SSH', cls: 'wrap',
+      sub: 'Порт ' + (ss.ports || '22') + ' · сейчас: ' + state + '. Боту SSH не нужен — он работает и при закрытом порте. Если бот не работает 15 минут, SSH откроется сам.' }),
+    h('div', { style: 'padding:10px 12px' }, seg)];
 }
 
 // ───────── уведомления и бэкапы ─────────

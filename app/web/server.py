@@ -77,6 +77,11 @@ class PromoPatch(BaseModel):
     active: bool
 
 
+class SshModeIn(BaseModel):
+    mode: str                    # open | closed
+    minutes: int | None = None   # для open — открыть на время
+
+
 class AdminMsgIn(BaseModel):
     text: str
     internal: bool = False
@@ -711,6 +716,20 @@ def build_app(ctx: svc.Ctx) -> FastAPI:
         from .. import health, security
         h = await health.check_now(ctx) if fresh or not health.current()["checks"] else health.current()
         return {**h, "security": security.info()}
+
+    @app.post("/api/admin/security/ssh")
+    async def ssh_mode(p: SshModeIn, _: dict = Depends(admin)):
+        from .. import security
+        if not security.hardened():
+            raise HTTPException(400, "Сначала защитите сервер: bcloud harden")
+        if not security.ssh_info()["agent"]:
+            raise HTTPException(400, "Служба на сервере не отвечает. Обновите бота (bcloud update) — она поставится сама")
+        try:
+            return security.ssh_set(p.mode, p.minutes)
+        except ValueError as ex:
+            raise HTTPException(400, str(ex))
+        except OSError:
+            raise HTTPException(500, "Не удалось записать режим в папку data")
 
     @app.get("/api/admin/audit")
     async def audit_list(q: str = "", before: int | None = None, _: dict = Depends(admin)):
