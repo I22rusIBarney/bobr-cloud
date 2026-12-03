@@ -155,6 +155,10 @@ a { color: var(--accent-text); text-decoration: none; }
 .field.stack { flex-direction: column; align-items: stretch; gap: 0; padding-top: 10px; }
 .field.stack label { font-size: 12px; color: var(--hint); font-weight: 500; }
 .field.stack input, .field.stack textarea { text-align: left; padding: 6px 0 12px; }
+/* поле в карточке: вместо рамки, которую обрезают скруглённые края карточки, — подсветка всей строки */
+.field input:focus-visible, .field textarea:focus-visible, .field select:focus-visible { outline: none; }
+.field:focus-within { background: var(--surface-3); transition: background var(--t-fast) var(--ease); }
+.field:focus-within::after { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
 textarea { width: 100%; border: 0; background: none; outline: none; resize: vertical; min-height: 66px; padding: 6px 0 11px; color: var(--text); }
 
 /* самостоятельное поле (в карточках) */
