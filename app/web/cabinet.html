@@ -1951,10 +1951,14 @@ setInterval(() => { if (D && !document.hidden && !D.consent.needed && D.servers.
       UI.initData() ? h('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, 'Повторить') : null));
     return;
   }
+  // кнопка «Открыть обращение» из канала: администратора сразу в админку, к этому обращению
+  const sp = /^ticket_(\d+)$/.exec(UI.startParam());
+  if (sp && D.is_admin) { location.replace('/admin?ticket=' + sp[1]); return; }
   UI.nav.refresh();
   if (!D.consent.needed && !(D.subscription && D.subscription.needed)) {
     loadCatalog().catch(() => {});
     const q = new URLSearchParams(location.search);
+    if (sp && !q.get('ticket')) q.set('ticket', sp[1]);
     if (q.get('ticket')) { goTab('profile'); UI.nav.push(ticketsView); UI.nav.push(() => ticketView(+q.get('ticket'))); }
     else if (q.get('tickets')) { goTab('profile'); UI.nav.push(ticketsView); }
     else if (q.get('tab') === 'new') goTab('new');

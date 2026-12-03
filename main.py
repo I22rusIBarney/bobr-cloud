@@ -64,7 +64,9 @@ async def main() -> None:
     from app import events
     ctx.alert_admin = events.make_alert(ctx)  # системные алерты — в чат «Алерты» (или админам)
     try:
-        ctx.bot_username = (await bot.get_me()).username or ""
+        me = await bot.get_me()
+        ctx.bot_username = me.username or ""
+        ctx.bot_main_app = bool(getattr(me, "has_main_web_app", False))
     except Exception:
         logging.getLogger(__name__).warning("get_me не удался", exc_info=True)
     await load_integrations(ctx)

@@ -38,6 +38,10 @@
       } catch (e) {}
     },
     initData() { return tg ? tg.initData : ''; },
+    /* Параметр ссылки t.me/бот?startapp=… — с чем открыли мини-приложение. */
+    startParam() {
+      try { return (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get('tgWebAppStartParam') || ''; } catch (e) { return ''; }
+    },
     // две колонки на широком экране: шапка страницы остаётся сверху, блоки до rightStart — слева, с него — справа.
     // На телефоне колонки идут друг за другом — порядок блоков тот же. pad — справа сверху заголовок, а слева нет
     twoCols(v, rightStart, pad) {

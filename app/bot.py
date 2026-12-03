@@ -338,7 +338,12 @@ async def start(m: Message, state: FSMContext):
         url = f"{base}/admin?ticket={tid}" if is_adm else f"{base}/app?ticket={tid}"
         if url.startswith("https://"):
             kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"💬 Открыть обращение #{tid}", web_app=WebAppInfo(url=url))]])
-            return await m.answer(f"Обращение #{tid}", reply_markup=kb)
+            hint = ""
+            if is_adm:
+                hint = ("\n\n<i>Чтобы кнопка в канале открывала обращение сразу, включите боту главное мини-приложение: "
+                        f"@BotFather → бот → Bot Settings → Configure Mini App → Enable Mini App, адрес <code>{base}/app</code>. "
+                        "После этого перезапустите бота.</i>")
+            return await m.answer(f"Обращение #{tid}{hint}", reply_markup=kb, parse_mode="HTML")
     if re.fullmatch(r"loc_[a-z]{2,8}", arg):  # кнопка «Собрать сервер» из рассылки о новой локации
         try:
             return await tariffs_screen(m, arg[4:], m.from_user.id)

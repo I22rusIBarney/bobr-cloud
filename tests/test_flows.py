@@ -186,6 +186,10 @@ async def main():
         r = await c.get(f"/api/me/tickets/{tid}", headers=H5); ok(r.status_code == 404, "чужое обращение недоступно")
         # сообщение боту без открытых обращений создаёт новое
         from app import tickets as tk
+        class _C: bot_username = "bobr_bot"; bot_main_app = False
+        ok(tk.channel_link(_C, 3) == "https://t.me/bobr_bot?start=ticket_3", "без главного мини-приложения кнопка ведёт через бота")
+        _C.bot_main_app = True
+        ok(tk.channel_link(_C, 3) == "https://t.me/bobr_bot?startapp=ticket_3", "с главным мини-приложением обращение открывается сразу")
         t2 = await tk.create(ctx, 4, "", "Как сменить ОС?", source="bot")
         ok(t2.subject.startswith("Как сменить ОС"), "тема берётся из первого сообщения")
         # ───── сервер обращения на виду, проверка и живое обновление ─────
