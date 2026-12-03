@@ -339,10 +339,16 @@ async def start(m: Message, state: FSMContext):
         if url.startswith("https://"):
             kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"💬 Открыть обращение #{tid}", web_app=WebAppInfo(url=url))]])
             hint = ""
-            if is_adm:
+            try:  # спрашиваем Telegram заново: главное мини-приложение могли включить уже после запуска бота
+                ctx().bot_main_app = bool(getattr(await m.bot.get_me(), "has_main_web_app", False))
+            except Exception:
+                pass
+            if is_adm and ctx().bot_main_app:
+                hint = "\n\n<i>Это кнопка из старого сообщения. В новых сообщениях канала обращение открывается сразу.</i>"
+            elif is_adm:
                 hint = ("\n\n<i>Чтобы кнопка в канале открывала обращение сразу, включите боту главное мини-приложение: "
                         f"@BotFather → бот → Bot Settings → Configure Mini App → Enable Mini App, адрес <code>{base}/app</code>. "
-                        "После этого перезапустите бота.</i>")
+                        "</i>")
             return await m.answer(f"Обращение #{tid}{hint}", reply_markup=kb, parse_mode="HTML")
     if re.fullmatch(r"loc_[a-z]{2,8}", arg):  # кнопка «Собрать сервер» из рассылки о новой локации
         try:
