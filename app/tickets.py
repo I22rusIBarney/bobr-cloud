@@ -37,6 +37,13 @@ def _ticket_dict(t: Ticket, last: TicketMessage | None = None, for_admin: bool =
     return d
 
 
+def channel_link(ctx: Ctx, tid: int) -> str:
+    """Кнопка в канале. С главным мини-приложением — открывает обращение сразу; без него — через бота (он пришлёт кнопку)."""
+    if getattr(ctx, "bot_main_app", False):
+        return f"https://t.me/{ctx.bot_username}?startapp=ticket_{tid}"
+    return f"https://t.me/{ctx.bot_username}?start=ticket_{tid}"
+
+
 def _srv_brief(srv: Server | None) -> dict | None:
     if srv is None:
         return None
@@ -77,7 +84,7 @@ def _client_link(tid: int) -> str:
 async def _ping_admins(ctx: Ctx, text: str, tid: int) -> None:
     from . import events
     # в канале — ссылка на бота: он пришлёт кнопку, открывающую обращение в админке
-    btn = (f"💬 Открыть обращение #{tid}", f"https://t.me/{ctx.bot_username}?start=ticket_{tid}") if ctx.bot_username else None
+    btn = (f"💬 Открыть обращение #{tid}", channel_link(ctx, tid)) if ctx.bot_username else None
     await events.emit(ctx, "tickets", text, admin_url=_admin_link(tid), channel_button=btn)
 
 

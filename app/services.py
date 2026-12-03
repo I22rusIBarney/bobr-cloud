@@ -40,6 +40,7 @@ class Ctx:
     notify: Notify
     alert_admin: Callable[[str], Awaitable[None]]
     bot_username: str = ""
+    bot_main_app: bool = False  # в BotFather включено главное мини-приложение: ссылки ?startapp= открывают его сразу
     platega: Any = None  # второй платёжный провайдер (Platega), настраивается в админке
     # сообщение с кнопкой, открывающей мини-приложение: (tg_id, text, button_text, url)
     notify_btn: Callable[[int, str, str, str], Awaitable[None]] | None = None

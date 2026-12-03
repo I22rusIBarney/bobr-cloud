@@ -1465,6 +1465,8 @@ async function reloadState() { try { S = await api('state'); SAVED = JSON.parse(
   catch (e) { document.getElementById('root').replaceChildren(h('div', { class: 'empty' }, icon('alert'), h('b', {}, 'Нет доступа к управлению'), e.message)); return; }
   UI.nav.refresh();
   const q = new URLSearchParams(location.search);
+  const sp = /^ticket_(\d+)$/.exec(UI.startParam());
+  if (sp && !q.get('ticket')) q.set('ticket', sp[1]);
   if (q.get('ticket')) { UI.nav.push(ticketsView); UI.nav.push(() => ticketView(+q.get('ticket'))); }
   await Promise.all([loadInt(), api('catalog').then(c => { CAT = c; }).catch(() => {})]);
   if (!UI.nav.stack.length) UI.nav.refresh();
