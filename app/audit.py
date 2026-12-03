@@ -47,6 +47,7 @@ ROUTES: list[tuple[str, str, str, str]] = [
     ("POST", r"backup", "backup", "Сделал резервную копию"),
     ("POST", r"backup/key", "backup.key", "Сменил ключ резервных копий"),
     ("PUT", r"backup/restore", "backup.restore", "Восстановил базу из копии"),
+    ("POST", r"security/ssh", "security.ssh", "Изменил доступ по SSH"),
     ("POST", r"update", "update.cfg", "Изменил автообновление"),
     ("POST", r"update/now", "update", "Обновил бота"),
     ("POST", r"update/night", "update", "Запланировал обновление на ночь"),
