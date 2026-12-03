@@ -245,7 +245,7 @@ textarea { width: 100%; border: 0; background: none; outline: none; resize: vert
 .icon-btn svg { width: 20px; height: 20px; }
 
 .bottom-bar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 12px var(--gutter) calc(12px + var(--sab));
+  position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 20; padding: 12px var(--gutter) calc(12px + var(--sab));
   background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: saturate(160%) blur(22px); -webkit-backdrop-filter: saturate(160%) blur(22px);
   border-top: 1px solid var(--line); transform: translateY(110%); transition: transform var(--t-slow) var(--ease-out);
 }
@@ -391,7 +391,7 @@ textarea { width: 100%; border: 0; background: none; outline: none; resize: vert
 .msg.sys .bubble { background: none; color: var(--hint); font-size: 13px; padding: 4px 8px; }
 .day-sep { align-self: center; font-size: 12px; font-weight: 600; color: var(--hint); background: var(--fill); padding: 4px 11px; border-radius: var(--r-pill); margin: 10px 0 6px; }
 .composer {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: flex-end; gap: 8px;
+  position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 20; display: flex; align-items: flex-end; gap: 8px;
   padding: 10px var(--gutter) calc(10px + var(--sab));
   background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(160%) blur(22px); -webkit-backdrop-filter: saturate(160%) blur(22px);
   border-top: 1px solid var(--line);
@@ -408,6 +408,10 @@ textarea { width: 100%; border: 0; background: none; outline: none; resize: vert
 .composer .mode { flex: none; border: 0; border-radius: 20px; padding: 0 12px; height: 40px; font-size: 13px; font-weight: 600; background: var(--surface-2); color: var(--hint); cursor: pointer; }
 .composer .mode.on { background: var(--warn-soft); color: var(--warn); }
 body.has-composer { padding-bottom: calc(84px + var(--sab)); }
+/* открыта клавиатура: снизу запас прокрутки, чтобы поле и кнопка под ним могли подняться над клавиатурой */
+html.kb-open body { padding-bottom: calc(var(--kb-h, 0px) + 24px); }
+html.kb-open body.has-composer { padding-bottom: calc(var(--kb-h, 0px) + 84px); }
+html.kb-open .composer { padding-bottom: 10px; }
 .unread-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; }
 .count { min-width: 20px; height: 20px; border-radius: 10px; background: var(--danger); color: #fff; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; padding: 0 6px; font-variant-numeric: tabular-nums; }
 

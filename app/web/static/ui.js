@@ -14,6 +14,48 @@
     try { if (at('7.10')) tg.setBottomBarColor(BG); } catch (e) {}
   }
 
+  /* Экранная клавиатура. В Telegram на iPhone она перекрывает страницу, а не сжимает её:
+     --kb — насколько поднять закреплённое снизу (поле ответа), --kb-h — высота клавиатуры (запас прокрутки).
+     Поле в фокусе прокручиваем так, чтобы были видны и оно, и кнопка отправки под ним. */
+  function keyboard() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const h = Math.max(0, Math.round(window.innerHeight - vv.height));
+      const lift = Math.max(0, Math.round(window.innerHeight - (vv.offsetTop + vv.height)));
+      const open = h > 80;  // меньше — это панель подсказок или адресная строка, не клавиатура
+      root.style.setProperty('--kb', (open ? lift : 0) + 'px');
+      root.style.setProperty('--kb-h', (open ? h : 0) + 'px');
+      root.classList.toggle('kb-open', open);
+    };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(update); };
+    vv.addEventListener('resize', queue);
+    vv.addEventListener('scroll', queue);
+    const reveal = el => {
+      if (!el || !el.isConnected || el.closest('.composer')) return;
+      // что должно поместиться: поле и ближайшая кнопка после него (например «Отправить»)
+      let target = el;
+      const all = [...document.querySelectorAll('.btn')];
+      const next = all.find(b => b.offsetParent && (el.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
+      const r = el.getBoundingClientRect();
+      if (next) { const br = next.getBoundingClientRect(); if (br.bottom - r.top < vv.height - 24) target = next; }
+      const tr = target.getBoundingClientRect();
+      const bottomVisible = vv.offsetTop + vv.height - 12;
+      if (tr.bottom > bottomVisible) window.scrollBy({ top: tr.bottom - bottomVisible, behavior: 'smooth' });
+      else if (r.top < vv.offsetTop + 60) window.scrollBy({ top: r.top - vv.offsetTop - 60, behavior: 'smooth' });
+    };
+    document.addEventListener('focusin', e => {
+      const el = e.target;
+      if (!el.matches || !el.matches('input:not([type=checkbox]):not([type=radio]), textarea, [contenteditable]')) return;
+      // клавиатура выезжает ~300 мс — проверяем после этого и ещё раз, когда высота окна устоится
+      setTimeout(() => { update(); reveal(el); }, 320);
+      setTimeout(() => { update(); reveal(el); }, 650);
+    });
+  }
+
   const UI = {
     tg,
     init() {
@@ -28,6 +70,7 @@
       // двойной тап отключён через CSS touch-action: pan-y — без перехвата касаний, чтобы не терять быстрые нажатия
       applyTheme();
       try { tg && tg.onEvent('themeChanged', applyTheme); } catch (e) {}
+      keyboard();
       try { if (at('7.7')) tg.disableVerticalSwipes(); } catch (e) {}
       // во весь экран — на телефонах и в Telegram для компьютера (там иначе маленькое окно); в веб-версии браузер требует нажатия, её не трогаем.
       // Отступы под кнопки Telegram задают CSS-переменные --tg-*-safe-area-inset-*
