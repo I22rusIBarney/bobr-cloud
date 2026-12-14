@@ -170,6 +170,24 @@ async def main():
         async with D.session() as s: rs = await s.get(D.Server, srv.id)
         ok(res == "done" and rs.reinstall_at is None and rs.root_password == "NewPw123" and any(u == 51 and "Переустановка завершена" in t_ for u, t_ in msgs), "переустановка закончилась — клиент уведомлён")
         ok(rs.reinstalled_at is not None, "время переустановки остаётся и после её окончания (для Bobr Nodes)")
+        # Astra приняла запрос, но систему не переустановила: пароль прежний, операции не было — «готово» не пишем
+        async with D.session() as s:
+            rs = await s.get(D.Server, srv.id); rs.reinstall_at = D.utcnow() - timedelta(minutes=19, seconds=59); await s.commit()
+        async def same(sid): return {"id": sid, "status": "active", "power_status": "running", "root_password": "NewPw123"}
+        astra.server = same
+        msgs.clear()
+        res = await asyncio.wait_for(svc.watch_reinstall(ctx, srv.id, 51, "NewPw123", every=0.01), 5)
+        ok(res == "timeout" and not any("Переустановка завершена" in t_ for _, t_ in msgs)
+           and any(u == 51 and "Не удалось подтвердить" in t_ for u, t_ in msgs), "переустановка без признаков — клиенту не пишем «готово»")
+        # пароль тот же, но видели, как сервер выключался и включался, — переустановка была
+        async with D.session() as s:
+            rs = await s.get(D.Server, srv.id); rs.reinstall_at = D.utcnow() - timedelta(minutes=4); await s.commit()
+        seq = iter([{"power_status": "stopped"}, {"power_status": "running"}])
+        async def flip(sid): return {"id": sid, "status": "active", "root_password": "NewPw123", **next(seq, {"power_status": "running"})}
+        astra.server = flip
+        msgs.clear()
+        res = await asyncio.wait_for(svc.watch_reinstall(ctx, srv.id, 51, "NewPw123", every=0.01), 2)
+        ok(res == "done" and any("Переустановка завершена" in t_ for _, t_ in msgs), "видели переустановку — готово и без нового пароля")
         astra.server = orig_srv
         r = await c.post(f"/api/me/servers/{srv.id}/code", headers=A, json={"action": "reinstall"})
         ok(r.status_code == 400, "код для переустановки больше не запрашивается")
