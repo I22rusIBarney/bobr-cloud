@@ -992,15 +992,23 @@ def reinstalling(srv: Server) -> bool:
     return bool(srv.reinstall_at) and utcnow() - srv.reinstall_at < REINSTALL_MAX
 
 
-def _reinstall_done(r: dict, old_pw: str | None, elapsed: float) -> bool:
+def _reinstall_working(r: dict) -> bool:
+    """По ответу Astra видно, что с сервером что-то делают: идёт операция, VM выключена или статус не обычный."""
+    return (str(r.get("operation_status") or "").lower() in _BUSY_OPS or r.get("power_status") not in (None, "running")
+            or str(r.get("status") or "active") not in ("active", "suspended"))
+
+
+def _reinstall_done(r: dict, old_pw: str | None, elapsed: float, saw_work: bool = False) -> bool:
     """Astra не отдаёт отдельный статус переустановки: готово, когда операция не идёт, VM включена
-    и выдан новый пароль (или прошло достаточно времени, если пароль тот же)."""
+    и есть доказательство, что переустановка была — выдан новый пароль или мы видели, как сервер переустанавливался.
+    Одно лишь «прошло 5 минут» доказательством не считаем: если Astra запрос не выполнила, клиенту нельзя писать «готово»."""
     if str(r.get("operation_status") or "").lower() in _BUSY_OPS:
         return False
     if r.get("power_status") != "running" or elapsed < 180:  # отсчёт идёт с нажатия, сама установка — минуты
         return False
     pw = r.get("password") or r.get("root_password")
-    return bool(pw and pw != old_pw) or elapsed >= 300
+    pw_changed = bool(old_pw and pw and pw != old_pw)
+    return pw_changed or saw_work
 
 
 async def watch_reinstall(ctx: Ctx, server_id: int, tg_id: int, old_pw: str | None, every: float = 20.0) -> str:
@@ -1010,6 +1018,7 @@ async def watch_reinstall(ctx: Ctx, server_id: int, tg_id: int, old_pw: str | No
         started = srv.reinstall_at if srv else None
     if not started:
         return "gone"
+    saw_work = False  # видели, что сервер переустанавливается (операция, выключенная VM, особый статус)
     while True:
         await asyncio.sleep(every)
         elapsed = (utcnow() - started).total_seconds()
@@ -1023,8 +1032,9 @@ async def watch_reinstall(ctx: Ctx, server_id: int, tg_id: int, old_pw: str | No
                 return "gone"  # сервер удалили или запустили новую переустановку — следит другой наблюдатель
             if r:
                 _apply_remote(row, r)
+                saw_work = saw_work or _reinstall_working(r)
             failed = row.status in ACTION_FAILED
-            done = bool(r) and not failed and _reinstall_done(r, old_pw, elapsed)
+            done = bool(r) and not failed and _reinstall_done(r, old_pw, elapsed, saw_work)
             timeout = elapsed >= REINSTALL_MAX.total_seconds()
             if not (failed or done or timeout):
                 await s.commit()
@@ -1042,9 +1052,11 @@ async def watch_reinstall(ctx: Ctx, server_id: int, tg_id: int, old_pw: str | No
             await ctx.notify(tg_id, f"✅ <b>Переустановка завершена</b>\n\n🖥 {html.escape(name)} · {html.escape(os_name)}\n"
                                     f"IP: <code>{html.escape(ip or '—')}</code>\nНовый пароль root — в карточке сервера.")
             return "done"
-        await ctx.notify(tg_id, f"ℹ️ <b>Переустановка {html.escape(name)} идёт дольше обычного</b>\n\n"
-                                "Попробуйте подключиться через несколько минут. Если не получится — напишите в поддержку.")
-        await ctx.alert_admin(f"⚠️ Переустановка #{srv.astra_id} (клиент {tg_id}) не завершилась за {int(REINSTALL_MAX.total_seconds() // 60)} минут.")
+        await ctx.notify(tg_id, f"⚠️ <b>Не удалось подтвердить переустановку {html.escape(name)}</b>\n\n"
+                                "Провайдер не показал, что система переустановилась. Если файлы на сервере остались прежними — "
+                                "запустите переустановку ещё раз или напишите в поддержку.")
+        await ctx.alert_admin(f"⚠️ Переустановка #{srv.astra_id} (клиент {tg_id}) не подтвердилась за {int(REINSTALL_MAX.total_seconds() // 60)} минут: "
+                              f"{'сервер переустанавливался, но не вернулся' if saw_work else 'Astra не показала ни операции, ни нового пароля — похоже, запрос не выполнен'}.")
         return "timeout"
 
 
@@ -1127,6 +1139,9 @@ async def server_action(ctx: Ctx, tg_id: int, server_id: int, action: str, body:
             resp = await once_more(lambda: ctx.astra.action(srv.astra_id, action, body, key=key))
         else:
             resp = await ctx.astra.action(srv.astra_id, action, body)
+            if action == "reinstall":  # для разбора «бот сказал готово, а система прежняя» — что ответила Astra (без паролей)
+                log.info("reinstall #%s: ответ Astra %s", srv.astra_id,
+                         {k: v for k, v in (resp or {}).items() if "pass" not in str(k).lower()} if isinstance(resp, dict) else resp)
     except AstraError as ex:
         if charge:
             await _refund(tg_id, charge, "refund_change_ip", str(srv.astra_id))
