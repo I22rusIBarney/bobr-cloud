@@ -126,6 +126,24 @@ async def main():
            f"отказ в переустановке — понятный текст клиенту ({err})")
         ok(any(u == "admin" and "reinstall_receipt_superseded" in t for u, t in msgs), "отказ в переустановке — админу полный ответ Astra")
         ok(row.reinstall_at is None and not svc.reinstalling(row), "после отказа сервер не висит в «идёт переустановка»")
+        # переустановка: каждый запрос — с новым Idempotency-Key и confirm=true; при таймауте повтор с тем же ключом
+        calls = []
+        class Slow(FakeAstra):
+            async def action(s, sid, action, body=None, key=None):
+                calls.append((action, dict(body or {}), key))
+                if len(calls) == 1:
+                    raise svc.AstraUncertain("timeout")
+                return {"ok": True}
+        ctx.astra = Slow()
+        await svc.server_action(ctx, 4, srv2.id, "reinstall", {"os": "ubuntu2404"})
+        async with D.session() as s:
+            row = await s.get(D.Server, srv2.id); row.reinstall_at = None; await s.commit()
+        await svc.server_action(ctx, 4, srv2.id, "reinstall", {"os": "ubuntu2404"})
+        ctx.astra = FakeAstra()
+        keys = [k for _, _, k in calls]
+        ok(len(calls) == 3 and all(b.get("confirm") is True and b.get("os") == "ubuntu2404" for _, b, _ in calls),
+           f"переустановка уходит с confirm=true ({calls})")
+        ok(all(keys) and keys[0] == keys[1] and keys[2] != keys[0], f"повтор после таймаута — тем же ключом, новая переустановка — новым ({keys})")
 
         # 4. служебное списание: два одинаковых запроса одновременно — одно списание
         H = {"Authorization": "Bearer svc-token"}

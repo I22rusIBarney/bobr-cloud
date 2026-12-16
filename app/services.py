@@ -1155,11 +1155,16 @@ async def server_action(ctx: Ctx, tg_id: int, server_id: int, action: str, body:
         if action == "change-ip":  # платное: с ключом, при таймауте — один безопасный повтор
             key = new_key("ip")
             resp = await once_more(lambda: ctx.astra.action(srv.astra_id, action, body, key=key))
+        elif action == "reinstall":
+            # Astra требует для каждой новой переустановки свой Idempotency-Key и confirm=true: старый ключ после
+            # смены IP она отклоняет (reinstall_receipt_superseded). Тот же ключ — только для повтора этого же запроса.
+            key = new_key("reinstall")
+            rbody = {**(body or {}), "confirm": True}
+            resp = await once_more(lambda: ctx.astra.action(srv.astra_id, action, rbody, key=key))
+            log.info("reinstall #%s (ключ %s): ответ Astra %s", srv.astra_id, key,
+                     {k: v for k, v in (resp or {}).items() if "pass" not in str(k).lower()} if isinstance(resp, dict) else resp)
         else:
             resp = await ctx.astra.action(srv.astra_id, action, body)
-            if action == "reinstall":  # для разбора «бот сказал готово, а система прежняя» — что ответила Astra (без паролей)
-                log.info("reinstall #%s: ответ Astra %s", srv.astra_id,
-                         {k: v for k, v in (resp or {}).items() if "pass" not in str(k).lower()} if isinstance(resp, dict) else resp)
     except AstraError as ex:
         if charge:
             await _refund(tg_id, charge, "refund_change_ip", str(srv.astra_id))
