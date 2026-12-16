@@ -108,6 +108,25 @@ async def main():
             row = await s.get(D.Server, srv2.id)
         ok(row.status == "provisioning" and row.deleted_at is None and row.auto_renew, f"отказ Astra при удалении — сервер не тронут ({row.status}, {row.deleted_at}, {row.auto_renew})")
 
+        # 3б. переустановка: незнакомый отказ Astra — клиенту понятный текст, админу полный ответ, отметка «идёт» снята
+        async with D.session() as s:
+            row = await s.get(D.Server, srv2.id); row.status = "active"; row.deleted_at = None; await s.commit()
+        class NoReinstall(FakeAstra):
+            async def action(s, *a, **k): raise svc.AstraError(409, {"error": "reinstall_receipt_superseded"})
+        ctx.astra, msgs[:] = NoReinstall(), []
+        try:
+            await svc.server_action(ctx, 4, srv2.id, "reinstall", {"os": "ubuntu2404"})
+            err = ""
+        except svc.UserError as ex:
+            err = str(ex)
+        ctx.astra = FakeAstra()
+        async with D.session() as s:
+            row = await s.get(D.Server, srv2.id)
+        ok("Провайдер отклонил переустановку" in err and "reinstall_receipt_superseded" in err and "не тронуты" in err,
+           f"отказ в переустановке — понятный текст клиенту ({err})")
+        ok(any(u == "admin" and "reinstall_receipt_superseded" in t for u, t in msgs), "отказ в переустановке — админу полный ответ Astra")
+        ok(row.reinstall_at is None and not svc.reinstalling(row), "после отказа сервер не висит в «идёт переустановка»")
+
         # 4. служебное списание: два одинаковых запроса одновременно — одно списание
         H = {"Authorization": "Bearer svc-token"}
         rs = await asyncio.gather(*(c.post("/api/svc/charge", headers=H, json={"tg_id": 5, "amount_kop": 1000, "ref": "sub-1"}) for _ in range(3)))
