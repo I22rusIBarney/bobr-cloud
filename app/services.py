@@ -1072,6 +1072,24 @@ async def resume_reinstall_watch(ctx: Ctx) -> int:
     return n
 
 
+# отказы Astra на действие с сервером, которые клиенту можно объяснить сразу: код → {действие: текст}
+ACTION_KNOWN_ERRORS: dict[str, dict[str, str]] = {
+    "network_reconciliation_required": {a: "У провайдера сейчас сверяется сеть сервера (например, после смены IP). Попробуйте через полчаса."
+                                        for a in ("reinstall", "password", "change-ip")},
+}
+
+
+def astra_message(payload) -> str:
+    """Человеческое пояснение из ответа Astra (message/detail), если оно есть, без технических кодов."""
+    if not isinstance(payload, dict):
+        return ""
+    for k in ("message", "detail", "description", "error_description"):
+        v = payload.get(k)
+        if isinstance(v, str) and v.strip() and v.strip() != payload.get("error"):
+            return v.strip()[:300]
+    return ""
+
+
 async def verify_action(ctx: Ctx, astra_id: int, action: str, tg_id: int, delay: float = 150.0) -> str:
     """Проверка действия после таймаута: ok — сервер в нормальном статусе, failed — клиенту и админу сообщили."""
     await asyncio.sleep(delay)
@@ -1152,6 +1170,16 @@ async def server_action(ctx: Ctx, tg_id: int, server_id: int, action: str, body:
                 await s.commit()
         if ex.code == "operation_in_progress":
             raise UserError("На сервере ещё идёт предыдущая операция. Подождите пару минут и попробуйте снова.") from ex
+        log.warning("action %s #%s: Astra отказала %s %s", action, srv.astra_id, ex.status, ex.payload)
+        if action in ACTION_KNOWN_ERRORS.get(ex.code, ()):
+            raise UserError(ACTION_KNOWN_ERRORS[ex.code][action]) from ex
+        if action == "reinstall" and ex.status < 500:
+            # незнакомый отказ провайдера (например, reinstall_receipt_superseded) — админу полный ответ, клиенту понятный текст
+            await ctx.alert_admin(f"⚠️ Astra отклонила переустановку #{srv.astra_id} (клиент {tg_id}, ОС {html.escape(str((body or {}).get('os') or ''))}): "
+                                  f"{ex.status} <code>{html.escape(str(ex.payload)[:800])}</code>")
+            hint = astra_message(ex.payload)
+            raise UserError("Провайдер отклонил переустановку" + (f": {hint}" if hint else f" ({ex.code or ex.status})")
+                            + ". Администратор уже знает и разберётся. Данные на сервере не тронуты.") from ex
         raise UserError(f"Не удалось выполнить действие ({ex.code or ex.status}).") from ex
     except AstraUncertain as ex:
         if action == "change-ip":  # таймаут ≠ отказ: проверим результат по статусу операции, деньги пока удержаны
