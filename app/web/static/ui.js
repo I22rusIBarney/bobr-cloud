@@ -88,7 +88,7 @@
     // две колонки на широком экране: шапка страницы остаётся сверху, блоки до rightStart — слева, с него — справа.
     // На телефоне колонки идут друг за другом — порядок блоков тот же. pad — справа сверху заголовок, а слева нет
     twoCols(v, rightStart, pad) {
-      const head = ['nav', 'hero', 'title-row', 'large-title', 'user-card', 'topbar', 'subtitle'];
+      const head = ['nav', 'srv', 'hero', 'title-row', 'large-title', 'user-card', 'topbar', 'subtitle'];
       const kids = [...v.children];
       const i = kids.findIndex(e => !head.some(c => e.classList.contains(c)));
       const j = kids.indexOf(rightStart);

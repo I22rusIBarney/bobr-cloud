@@ -243,6 +243,8 @@ def build_app(ctx: svc.Ctx) -> FastAPI:
     STATIC = {"ui.css": "text/css; charset=utf-8", "ui.js": "application/javascript; charset=utf-8", "fx.js": "application/javascript; charset=utf-8",
               # шрифт Golos со своего сервера (OFL): без Google Fonts — на два сервера и одну задержку отрисовки меньше
               "golos-cyr.woff2": "font/woff2", "golos-lat.woff2": "font/woff2", "golos-latext.woff2": "font/woff2",
+              # крупные заголовки кабинета — Dela Gothic One (OFL)
+              "dela-cyr.woff2": "font/woff2", "dela-lat.woff2": "font/woff2",
               # флаги-эмодзи для Windows и Linux, где их нет в системе (Twemoji, CC-BY 4.0)
               "TwemojiCountryFlags.woff2": "font/woff2"}
 
