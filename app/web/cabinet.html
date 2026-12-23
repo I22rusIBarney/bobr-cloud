@@ -420,6 +420,31 @@
   .ref-card .bar i { background: var(--amber); box-shadow: none; }
   .ref-card .two .btn.primary { background: var(--amber); color: var(--ink); box-shadow: none; } .ref-card .two .btn { background: var(--surface-2); box-shadow: none; }
   .amount-chips button[aria-pressed="true"] { background: var(--text); color: var(--ink); box-shadow: none; }
+
+  /* ── остальные экраны: окна, поддержка, приветствие, документы ── */
+  .welcome { font: 400 28px/1.15 var(--big); letter-spacing: -0.02em; margin: 0 0 12px; overflow-wrap: anywhere; }
+  .badge-ico { display: inline-grid; place-items: center; width: 76px; height: 76px; border-radius: 26px; background: var(--amber); color: var(--ink); margin-bottom: 20px; }
+  .badge-ico svg { width: 38px; height: 38px; }
+  .tk-title { font: 400 24px/1.2 var(--big); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+  .empty b { font: 400 23px/1.2 var(--big); letter-spacing: -0.01em; }
+  .doc h2 { font: 400 19px/1.25 var(--big); }
+  .howto .step > b { font-size: 17px; }
+  .howto pre { color: var(--accent-text); }
+  .sheet { background: #231B10; border-radius: 32px 32px 0 0; }
+  .sheet .sheet-h b { font: 400 21px/1.2 var(--big); letter-spacing: -0.01em; }
+  .sheet .list, .sheet .input { background: var(--surface-2); }
+  .icon-tile { color: var(--accent-text); background: var(--surface-2); box-shadow: none; border-radius: 12px; }
+  .sheet .icon-tile { background: var(--surface-3); }
+  .spec-chip { color: var(--hint); }
+  .field:focus-within { background: none; } .field:focus-within::after { display: none; }
+  .list:has(.field:focus-within) { box-shadow: inset 0 0 0 2px var(--amber); }
+  .chips { scroll-padding: 0 var(--gutter); }
+  .chips button[aria-pressed="true"] { background: var(--amber); color: var(--ink); box-shadow: none; }
+  .segmented { border-radius: 16px; padding: 4px; } .segmented button { border-radius: 12px; }
+  .segmented button[aria-pressed="true"] { background: var(--text); color: var(--ink); box-shadow: none; }
+  .msg .bubble { border-radius: 22px; } .msg.theirs .bubble { background: var(--surface-2); box-shadow: none; }
+  .offers { margin-top: 22px; }
+  .up-now { margin: 0 var(--gutter) 16px; }
   @media (max-width: 350px) { .t-chips { gap: 6px; } .t-chips button { font-size: 14px; padding: 0 2px; } .acts button { font-size: 13px; } .t-row b { font-size: 20px; } .t-card .btn { font-size: 16px; } .tabbar button, .tabbar button[aria-selected="true"] { font-size: 14px; } }
 </style>
 </head>
@@ -695,13 +720,14 @@ function serversView() {
   const monthly = mine.filter(s => s.status === 'active').reduce((a, s) => a + (+s.price_rub || 0), 0);
   const lbl = h('span', {}, 'Баланс'), num = h('span'), sum = h('h1', { class: 't-sum', 'aria-live': 'polite' }, num, h('small', {}, NB + '₽'));
   const say = h('p', { class: 't-say' }), liq = h('div', {}, h('div', { class: 'wave' }), h('div', { class: 'body' }));
+  const offers = [...((D.transfers && D.transfers.incoming) || []).map(transferOfferCard), ...(D.share_invites || []).map(shareOfferCard)];
   const wrap = h('div', { class: 'tank' }, h('div', { class: 'liq', 'aria-hidden': 'true' }, liq),
     h('div', { class: 't-top' }, lbl, h('div', { class: 'right' }, adminBtn(),
       h('button', { class: 'ava', type: 'button', 'aria-label': 'Профиль: ' + displayName(D.user), onclick: () => goTab('profile') }, UI.avatar(D.user, 44, myAvatarSrc)))),
     sum, say, D.servers.length ? h('p', { class: 't-sub' }, `${D.servers.length} ${UI.plural(D.servers.length, 'сервер', 'сервера', 'серверов')}` + (monthly ? ` · ${rub(monthly)} в месяц` : '')) : null,
     announceBanner(),
     // входящие передачи и приглашения: принять или отклонить
-    ((D.transfers && D.transfers.incoming) || []).map(transferOfferCard), (D.share_invites || []).map(shareOfferCard));
+    offers.length ? h('div', { class: 'offers' }, offers) : null);
 
   const gap = h('div', { class: 't-gap' }), card = h('div', { class: 't-card' });
   const list = h('div', { class: 't-list' }), rows = new Map();
@@ -1014,8 +1040,8 @@ function howtoView(s) {
     group('Телефон', [step('Termius (iOS, Android)', h('div', {}, `New Host → адрес ${ip}, пользователь root, пароль из карточки сервера.`))]),
     group('Сервер не отвечает?', [step('Что проверить', h('ol', {},
       h('li', {}, 'Сервер оплачен и включён — статус наверху карточки.'),
-      h('li', {}, 'Перезагрузите его кнопкой «Перезагрузить».'),
-      h('li', {}, 'Откройте «Консоль VNC» — там видно, что происходит на экране.'),
+      h('li', {}, 'Перезагрузите его кнопкой «Перезапуск».'),
+      h('li', {}, 'Откройте «Консоль» — там видно, что происходит на экране.'),
       h('li', {}, 'Не помогло — напишите в поддержку и укажите IP.'))),
       row({ icon: 'lifebuoy', tile: '#34C759', title: 'Написать в поддержку', onClick: () => UI.nav.push(() => newTicketView(s.role === 'member' ? null : s.id)) })]));
 }
@@ -1034,7 +1060,7 @@ function howtoRdpView(s) {
     group('Сервер не отвечает?', [step('Что проверить', h('ol', {},
       h('li', {}, 'Сервер оплачен и включён — статус наверху карточки.'),
       h('li', {}, 'Windows загружается дольше Linux: после включения подождите 2–3 минуты.'),
-      h('li', {}, 'Откройте «Консоль VNC» — там видно, что происходит на экране.'),
+      h('li', {}, 'Откройте «Консоль» — там видно, что происходит на экране.'),
       h('li', {}, 'Не помогло — напишите в поддержку и укажите IP.'))),
       row({ icon: 'lifebuoy', tile: '#34C759', title: 'Написать в поддержку', onClick: () => UI.nav.push(() => newTicketView(s.role === 'member' ? null : s.id)) })]));
 }
@@ -1197,7 +1223,7 @@ function transferOfferCard(t) {
       h('div', { style: 'flex:1;min-width:0' }, h('div', { class: 'name' }, 'Вам передают ' + t.server),
         h('div', { class: 'ip', style: 'font-family:inherit' }, 'от ' + (u.first_name || '') + (u.username ? ' @' + u.username : ''))),
       h('span', { class: 'badge accent' }, 'Передача')),
-    h('div', { class: 'specs' }, specChip('cpu', t.cpu + ' vCPU'), specChip('ram', t.ram + ' ГБ'), specChip('drive', t.disk + ' ГБ'), specChip('clock', `оплачен ещё ${days} дн.`)),
+    h('div', { class: 'specs' }, specChip('cpu', t.cpu + ' vCPU'), specChip('ram', t.ram + ' ГБ'), specChip('drive', t.disk + ' ГБ'), specChip('clock', `оплачен ещё ${days} ${UI.plural(days, 'день', 'дня', 'дней')}`)),
     h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px' },
       h('button', { class: 'btn secondary', type: 'button', style: 'min-height:44px', onclick: act('decline') }, 'Отклонить'),
       h('button', { class: 'btn', type: 'button', style: 'min-height:44px', onclick: act('accept') }, 'Принять')));
@@ -1264,7 +1290,7 @@ async function upgradeSheet(s) {
     });
     return h('div', {},
       h('div', { class: 'builder', style: 'padding-top:6px' }, slider('cpu', 'Процессор', 'vCPU'), slider('ram', 'Память', 'ГБ'), est),
-      h('div', { class: 'group-f', style: 'margin:-22px var(--gutter) 16px' }, `Сейчас ${base.current.cpu} vCPU, ${base.current.ram} ГБ, диск ${base.current.disk} ГБ. Диск увеличить нельзя — для этого понадобится новый сервер.`),
+      h('div', { class: 'group-f up-now' }, `Сейчас ${base.current.cpu} vCPU, ${base.current.ram} ГБ, диск ${base.current.disk} ГБ. Диск увеличить нельзя — для этого понадобится новый сервер.`),
       h('div', { style: 'margin:0 var(--gutter)' }, go));
   });
 }
@@ -1666,8 +1692,8 @@ function subscribeView() {
   });
   return h('div', {},
     h('div', { style: 'text-align:center;padding:44px var(--gutter) 10px' },
-      h('div', { style: 'display:inline-grid;place-items:center;width:72px;height:72px;border-radius:22px;background:var(--accent);color:var(--on-accent);margin-bottom:18px;box-shadow:var(--glow-accent)' }, icon('megaphone')),
-      h('h1', { style: 'font:700 26px/1.2 var(--font-display);letter-spacing:-.5px;margin:0 0 10px' }, 'Подпишитесь на ' + sb.title),
+      h('div', { class: 'badge-ico' }, icon('megaphone')),
+      h('h1', { class: 'welcome' }, 'Подпишитесь на ' + sb.title),
       h('p', { style: 'margin:0 auto;color:var(--hint);font-size:15px;max-width:320px' }, 'Там новости сервиса, акции и статус работ. После подписки вернитесь сюда — кабинет откроется.')),
     h('div', { style: 'display:grid;gap:10px;margin:22px var(--gutter) 12px' }, go, check),
     h('div', { class: 'group-f', style: 'text-align:center;margin:0 var(--gutter) 30px' }, 'Если уже подписались — нажмите «Я подписался».'));
@@ -1700,8 +1726,8 @@ function consentView() {
   const name = D.service_name || 'сервис';
   return h('div', {},
     h('div', { style: 'text-align:center;padding:36px var(--gutter) 8px' },
-      h('div', { style: 'display:inline-grid;place-items:center;width:64px;height:64px;border-radius:16px;background:var(--accent);color:var(--on-accent);margin-bottom:14px' }, icon('shield')),
-      h('h1', { style: 'font-size:28px;line-height:34px;margin:0 0 8px;letter-spacing:.36px' }, 'Добро пожаловать в ' + name),
+      h('div', { class: 'badge-ico' }, icon('shield')),
+      h('h1', { class: 'welcome' }, 'Добро пожаловать в ' + name),
       h('p', { style: 'margin:0;color:var(--hint);font-size:15px' }, 'Перед началом работы ознакомьтесь с документами и отметьте пункты ниже.')),
     group(null, rows, D.consent.date ? `Редакция от ${D.consent.date}.` : null),
     optional.length ? group('По желанию', optional, 'Без этой отметки не будем присылать новости и акции. Изменить можно в профиле.') : null,
@@ -1769,7 +1795,7 @@ function ticketView(id) {
     const [st, c] = TST[t.status] || [t.status, ''];
     const parts = [
       h('div', { style: 'margin:4px var(--gutter) 14px' },
-        h('div', { style: 'font-size:22px;font-weight:700;letter-spacing:.35px;line-height:28px' }, t.subject),
+        h('div', { class: 'tk-title' }, t.subject),
         h('div', { style: 'display:flex;gap:8px;align-items:center;margin-top:6px;color:var(--hint);font-size:13px' },
           h('span', { class: 'badge ' + c }, st), '№ ' + t.id, t.server ? h('span', {}, t.server.flag + ' ' + t.server.name) : null)),
       UI.chat(t.messages, ['client'], { admin: 'Поддержка' }, fresh ? 0 : prevSeen)];
