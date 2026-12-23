@@ -7,6 +7,7 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="stylesheet" href="/static/ui.css">
 <link rel="preload" href="/static/golos-cyr.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/dela-lat.woff2" as="font" type="font/woff2" crossorigin>
 <style>
   :root { --tabbar-h: 60px; }
   .tabbar { height: calc(var(--tabbar-h) + var(--sab)); }
@@ -60,7 +61,6 @@
   .save-card button { border: 0; background: none; padding: 0; cursor: pointer; }
   .save-card span { font-size: 13px; line-height: 18px; color: var(--hint); }
   .prov-list { display: grid; gap: 8px; margin: 12px 0 14px; }
-  .prov-list + .save-card { margin-top: 0; }
   .prov-list button {
     display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; border-radius: var(--r-md); cursor: pointer; text-align: left; color: var(--text);
     background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); font-size: 15px; font-weight: 500;
@@ -101,32 +101,12 @@
   .server-card .name { font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .server-card .ip { font: 13px/1.4 var(--mono); color: var(--hint); }
   .server-card .bridge-line { font: 13px/1.4 var(--mono); color: var(--hint); opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .bridge-mark { color: var(--hint); font-weight: 400; }
   .specs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
   .spec-chip { font-size: 12px; font-weight: 600; color: #B7BDC8; background: var(--surface-2); padding: 5px 9px; border-radius: 8px; display: inline-flex; gap: 5px; align-items: center; }
   .spec-chip svg { width: 13px; height: 13px; color: var(--hint); }
-  .term { margin-top: 12px; }
   .bar { height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
   .bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .5s var(--ease-out); }
   .bar.warn i { background: var(--warn); } .bar.bad i { background: var(--danger); }
-  .term-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--hint); margin-top: 7px; }
-  .term-row .warn { color: var(--warn); } .term-row .bad { color: var(--danger); font-weight: 600; }
-
-  .hero { margin: 14px var(--gutter) 20px; display: flex; align-items: center; gap: 14px; min-width: 0; }
-  .hero .flag-tile { width: 58px; height: 58px; font-size: 32px; border-radius: 18px; background: var(--cell); box-shadow: inset 0 0 0 1px var(--line); }
-  .hero h1 { font: 700 24px/1.2 var(--font-display); letter-spacing: -0.5px; margin: 0 0 6px; word-break: break-all; }
-  .power { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 var(--gutter) 22px; }
-  .power button {
-    display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 4px 12px; border: 0; border-radius: var(--r-lg);
-    background: var(--cell); box-shadow: var(--shadow-card), inset 0 0 0 1px var(--line); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer;
-    transition: transform var(--t-fast) var(--ease), background var(--t-fast);
-  }
-  .power button span { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); }
-  .power button:nth-child(3) span { background: var(--danger-soft); color: var(--danger); }
-  .power button:active { transform: scale(.96); background: #262A32; }
-  .power button svg { width: 20px; height: 20px; }
-  .power button[disabled] { color: var(--hint-2); pointer-events: none; }
-  .power button[disabled] span { opacity: .4; }
 
   /* ── Конструктор ── */
   .loc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -249,31 +229,12 @@
   .hero-card, .ref-card { border-radius: 22px; box-shadow: var(--bezel); }
   .hero-card .lbl, .hero-card .meta { color: var(--hint); }
   .readout .over { background: rgba(240, 162, 59, .08); }
-  .power button:active, .server-card:active { background: var(--surface-2); }
-  .pill.topup { gap: 10px; padding: 6px 6px 6px 16px; font-size: 14px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--line-strong); }
-  .nub { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--accent); color: var(--on-accent); transition: transform .5s var(--ease-soft); }
-  .nub svg { width: 15px; height: 15px; }
-  .pill.topup:active .nub { transform: scale(.92); }
+  .server-card:active { background: var(--surface-2); }
 
   /* баланс на экране серверов */
-  .bal-hero { margin: 28px var(--gutter) 0; padding: 0 4px; }
-  .eyebrow { display: inline-block; padding: 5px 11px; border-radius: var(--r-pill); background: rgba(255, 236, 210, .05); box-shadow: inset 0 0 0 1px rgba(255, 236, 210, .08);
-    color: var(--hint); font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
-  .bal-hero .amt { display: flex; align-items: baseline; gap: 8px; margin-top: 14px; font: 800 56px/1 var(--font-display); letter-spacing: -0.045em; white-space: nowrap; }
-  .bal-hero .amt span { font-size: 28px; font-weight: 600; color: var(--hint); letter-spacing: 0; }
-  .bal-hero p { margin: 12px 0 0; color: var(--hint); font-size: 16px; }
-  .bal-hero p b { color: var(--text); font-weight: 600; }
-  .bal-hero p.sub { margin-top: 4px; font-size: 14px; }
-  .sec-h { display: flex; align-items: center; justify-content: space-between; margin: 34px var(--gutter) 16px; padding-left: 4px; }
-  .sec-h h2 { margin: 0; display: flex; align-items: center; gap: 10px; font: 700 22px/1.2 var(--font-display); letter-spacing: -0.02em; }
-  .sec-h h2 span { min-width: 24px; height: 24px; padding: 0 7px; border-radius: var(--r-pill); background: var(--fill); color: var(--hint); font-size: 13px; font-weight: 600; display: inline-grid; place-items: center; }
-  .sec-h button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px 0 12px; border: 0; background: none; color: var(--accent-text); font-size: 15px; font-weight: 600; cursor: pointer; }
-  .sec-h button svg { width: 16px; height: 16px; }
 
   /* карточка сервера: флаг, адрес, цена и полоса оплаченного периода */
   /* серверы — сеткой: на телефоне в один столбец, на широком экране в 2–3 */
-  .server-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 18px; margin: 0 var(--gutter) 18px; }
-  .server-grid .server-card { margin: 0; width: auto; }
   @media (min-width: 900px) {
     .loc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .preset-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -281,8 +242,7 @@
   .server-card { margin: 0 var(--gutter) 18px; width: calc(100% - 2 * var(--gutter)); padding: 18px; border-radius: 23px; box-shadow: var(--bezel);
     transition: transform .5s var(--ease-soft), background-color .4s var(--ease-soft); }
   .server-card:active { transform: scale(.98); }
-  .server-card.due { background: #1F1611; box-shadow: 0 0 0 5px rgba(255, 138, 91, .05), 0 0 0 6px rgba(255, 138, 91, .22), inset 0 1px 0 rgba(255, 220, 190, .07); }
-  .server-card .flag-tile, .hero .flag-tile { background: rgba(255, 236, 210, .05); box-shadow: inset 0 0 0 1px rgba(255, 236, 210, .08); }
+  .server-card .flag-tile{ background: rgba(255, 236, 210, .05); box-shadow: inset 0 0 0 1px rgba(255, 236, 210, .08); }
   .server-card .flag-tile { width: 44px; height: 44px; font-size: 25px; border-radius: 14px; }
   .server-card .name { font-size: 17px; }
   .server-card .ip { display: flex; align-items: center; gap: 7px; min-width: 0; }
@@ -290,13 +250,6 @@
   .server-card .price { flex: none; text-align: right; line-height: 1.25; }
   .server-card .price b { display: block; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .server-card .price span { font-size: 12px; color: var(--hint); }
-  .spec-line { margin-top: 12px; font-size: 13px; color: var(--hint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .term { margin-top: 16px; }
-  .term-row { margin: 0 0 10px; align-items: baseline; font-size: 13px; }
-  .term-row .left { font-size: 15px; font-weight: 700; color: var(--text); }
-  .term-row .left.warn { color: var(--warn); } .term-row .left.bad { color: var(--danger); }
-  .term-row > span:last-child { display: inline-flex; align-items: center; gap: 6px; }
-  .term-row svg { width: 13px; height: 13px; }
   .bar { height: 6px; border-radius: var(--r-pill); background: rgba(255, 236, 210, .07); overflow: visible; }
   .bar i { background: linear-gradient(90deg, rgba(240, 162, 59, .3), var(--accent)); box-shadow: 0 0 12px rgba(240, 162, 59, .4);
     transform-origin: left center; animation: grow 1.4s var(--ease-soft) .2s both; }
@@ -307,19 +260,12 @@
   .down-alert.fup { background: var(--warn-soft); }
   .down-alert.fup b { color: var(--warn); }
   /* данные из кэша, свежие ещё грузятся: суммы чуть приглушены */
-  html.stale .bal-hero .amt, html.stale .hero-card .big { opacity: .55; transition: opacity .4s var(--ease-soft); }
+  html.stale .hero-card .big { opacity: .55; transition: opacity .4s var(--ease-soft); }
   /* идёт действие: колечко вместо точки */
   .badge .spin { width: 10px; height: 10px; flex: none; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: spin .9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
   /* срок на экране сервера */
-  .term-big { padding: 18px 16px 18px; }
-  .term-big .tb { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-  .term-big .n { font: 800 48px/1 var(--font-display); letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
-  .term-big .u { margin-left: 8px; font-size: 16px; font-weight: 600; color: var(--hint); }
-  .term-big .d { font-size: 14px; color: var(--hint); white-space: nowrap; }
-  .term-big .bar { height: 8px; margin-top: 16px; }
-  .term-big + .row::before { content: ""; position: absolute; top: 0; right: 0; left: 16px; height: 1px; background: var(--sep); }
 
   /* нижнее меню — плавающий «остров» */
   .tabbar { left: 50%; right: auto; bottom: calc(14px + var(--sab)); height: auto; transform: translateX(-50%); gap: 4px; padding: 6px; border: 0; border-radius: var(--r-pill);
@@ -337,6 +283,144 @@
   @media (min-width: 640px) { .buybar { left: calc(50% - 290px); right: calc(50% - 290px); padding-left: 18px; padding-right: 10px; } }
   @media (min-width: 900px) { .buybar { left: calc(50% - 372px); right: calc(50% - 372px); } }
   body.has-buybar { padding-bottom: calc(190px + var(--sab)); }
+
+  /* ═══ «Янтарь 2»: баланс — жидкость, которая накрывает ближайшие платежи; крупный шрифт Dela Gothic (OFL) ═══ */
+  @font-face { font-family: "Dela Gothic One"; font-display: swap; src: url("/static/dela-cyr.woff2") format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+  @font-face { font-family: "Dela Gothic One"; font-display: swap; src: url("/static/dela-lat.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+2122, U+2212; }
+  :root {
+    --bg: #17120B; --cell: #231B10; --surface-2: #2F2517; --surface-3: #403320; --line: rgba(255, 233, 196, .08); --line-strong: rgba(255, 233, 196, .13); --sep: rgba(255, 233, 196, .09);
+    --text: #FFF3DC; --hint: #CDB88F; --hint-2: #9C895F; --amber: #F7A823; --ink: #17120B; --amber-line: #9A6206;
+    --accent: #F7A823; --accent-hi: #FFBB45; --accent-text: #FFBB45; --accent-soft: rgba(247, 168, 35, .16); --accent-fill: #F7A823; --accent-fill-hi: #FFBB45; --on-accent: #17120B;
+    --big: "Dela Gothic One", var(--font-display); --bezel: none; --tabbar-h: 64px;
+  }
+  body::before { display: none; }
+  .btn { border-radius: 18px; }
+  .btn:not(.tinted, .secondary, .danger, .plain) { box-shadow: none; }
+  .large-title { font: 400 34px/1.15 var(--big); letter-spacing: -0.02em; margin-top: 20px; white-space: normal; }
+  .group-h { font-size: 15px; line-height: 20px; text-transform: none; letter-spacing: 0; color: var(--hint); }
+  .list, .card, .doc, .ref-card { border-radius: 24px; }
+
+  /* нижнее меню — тёмный остров с подписями */
+  .tabbar { left: 12px; right: 12px; bottom: calc(12px + var(--sab)); transform: none; padding: 6px; gap: 0; border-radius: 24px; background: #2A2013; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
+  .tabbar button, .tabbar button[aria-selected="true"] { flex: 1; height: 52px; padding: 0 4px; font-size: 16px; font-weight: 500; letter-spacing: -0.01em; border-radius: 18px; color: var(--text); background: none; }
+  .tabbar button svg { display: none; }
+  .tabbar button[aria-selected="true"] { color: var(--accent-text); font-weight: 700; }
+  .tabbar .count { top: 6px; right: 14px; }
+  @media (min-width: 640px) { .tabbar { left: calc(50% - 288px); right: calc(50% - 288px); padding: 6px; } }
+  body { padding-bottom: calc(100px + var(--sab)); }
+
+  /* ── главный экран ── */
+  body.home { padding-bottom: 0; }
+  .tank { position: relative; min-height: calc(100vh - var(--sat)); min-height: calc(100dvh - var(--sat)); padding-bottom: calc(var(--tabbar-h) + 20px + var(--sab)); display: flex; flex-direction: column; }
+  .tank > * { position: relative; }
+  .liq { position: absolute !important; inset: 0 calc(50% - 50vw); overflow: hidden; pointer-events: none; }
+  .liq > div { position: absolute; left: 0; right: 0; top: 0; height: 100%; min-height: 100%; will-change: transform; transition: transform .9s cubic-bezier(.3, 1.25, .5, 1); }
+  .liq .wave { height: 26px; width: calc(100% + 195px); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='195' height='26'%3E%3Cpath d='M0 14C32 2 65 2 97.500 14S163 26 195 14V26H0Z' fill='%23F7A823'/%3E%3C/svg%3E") 0 0 / 195px 26px repeat-x; animation: drift 7s linear infinite; }
+  .liq .body { height: 100%; margin-top: -1px; background: var(--amber); }
+  @keyframes drift { to { transform: translateX(-195px); } }
+  .t-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 24px 0; font-size: 17px; font-weight: 600; }
+  .t-top .right { display: flex; gap: 10px; align-items: center; }
+  .t-top .ava { border: 0; background: none; padding: 0; cursor: pointer; border-radius: 50%; }
+  .t-top .avatar { box-shadow: none; }
+  .t-top .pill { background: var(--surface-2); box-shadow: none; height: 44px; width: 44px; justify-content: center; padding: 0; color: var(--text); }
+  .t-sum { margin: 10px 24px 0; font: 400 clamp(44px, 19.5vw, 76px)/1 var(--big); letter-spacing: -0.03em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .t-sum.long { font-size: clamp(34px, 14vw, 56px); } .t-sum.huge { font-size: clamp(26px, 10.4vw, 46px); }
+  .t-sum small { font: 500 .52em/1 var(--font-display); letter-spacing: 0; }
+  .t-say { margin: 12px 24px 0; font-size: 20px; line-height: 1.3; font-weight: 500; min-height: 52px; max-width: 480px; }
+  .t-sub { margin: 6px 24px 0; font-size: 15px; color: var(--hint); }
+  .tank .announce { margin: 16px 12px 0; background: var(--surface-2); box-shadow: none; }
+  .t-list { margin-top: 34px; }
+  .t-row { width: 100%; min-height: 78px; border: 0; background: none; cursor: pointer; text-align: left; padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 14px; color: var(--text);
+    border-bottom: 2px dashed #4A3D28; transition: color .5s; }
+  .t-row.on { color: var(--ink); border-color: var(--amber-line); }
+  .t-row:active { opacity: .7; }
+  .t-row > span { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .t-row > span + span { align-items: flex-end; flex: none; text-align: right; }
+  .t-row b { font: 400 23px/1.05 var(--big); letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .t-row b .fl { font: 400 19px/1 var(--font); margin-right: 8px; }
+  .t-row > span + span b { font: 700 19px/1.1 var(--font); font-variant-numeric: tabular-nums; }
+  .t-row i { font-style: normal; font-size: 15px; line-height: 1.25; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .t-row i.lack { color: var(--accent-text); font-weight: 700; }
+  .t-row.on i.lack { color: inherit; }
+  .t-row i.bad { color: #FF9A85; font-weight: 700; } .t-row.on i.bad { color: #7A1505; }
+  .t-gap { flex: 1; min-height: 52px; }
+  .t-card { margin: 0 12px; padding: 14px; border-radius: 28px; background: var(--bg); display: grid; gap: 10px; }
+  .t-chips { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  .t-chips button { height: 48px; border: 0; border-radius: 16px; background: var(--surface-2); color: var(--text); font-size: 16px; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums; transition: background-color .3s, color .3s; }
+  .t-chips button[aria-pressed="true"] { background: var(--text); color: var(--ink); }
+  .t-card .btn { min-height: 56px; font-size: 18px; }
+  .tank .empty { color: var(--hint); padding: 40px 28px 0; }
+  .tank .empty b { font: 400 26px/1.15 var(--big); margin-top: 0; }
+  html.stale .t-sum { opacity: .55; transition: opacity .4s; }
+
+  /* ── экран сервера: янтарная шапка с доступом, действиями и оплатой ── */
+  .srv { margin: calc(-1 * var(--sat)) 0 26px; padding: calc(var(--sat) + 8px) 20px 26px; background: var(--amber); color: var(--ink); border-radius: 0 0 32px 32px; display: grid; gap: 16px; }
+  .srv .nav { padding: 0; } .srv .nav .back { color: var(--ink); font-weight: 600; }
+  .srv-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px 16px; padding-top: 12px; }
+  .srv-h h1 { margin: 0; font: 400 clamp(34px, 16vw, 72px)/.95 var(--big); letter-spacing: -0.03em; overflow-wrap: anywhere; }
+  .srv-h h1.long { font-size: clamp(26px, 9vw, 40px); }
+  .srv-h p { margin: 0; font-size: 16px; line-height: 1.35; font-weight: 500; }
+  .srv-h .stt { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 17px; }
+  .srv-h .stt .spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .9s linear infinite; }
+  .srv-h .stt.bad { color: #7A1505; }
+  .acc { background: var(--ink); color: var(--text); border-radius: 26px; padding: 8px 18px 18px; }
+  .acc-r { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 66px; }
+  .acc-r > div { min-width: 0; } .acc-r span { display: block; font-size: 14px; color: var(--hint); margin-bottom: 3px; }
+  .acc-r b { display: block; font: 600 clamp(16px, 5vw, 20px)/1.25 var(--mono); overflow-wrap: anywhere; }
+  .acc-r .bt { display: flex; gap: 8px; flex: none; }
+  .acc-r button { width: 44px; height: 44px; border: 0; border-radius: 15px; background: var(--surface-2); color: var(--accent-text); display: grid; place-items: center; cursor: pointer; }
+  .acc-r button svg { width: 20px; height: 20px; }
+  .acc .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+  .acc .two button { min-height: 50px; border: 0; border-radius: 16px; background: var(--surface-2); color: var(--text); font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 6px; }
+  .acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .acts button { min-height: 86px; border: 0; border-radius: 22px; background: var(--ink); color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 600; cursor: pointer; padding: 4px; transition: transform .2s; }
+  .acts button svg { width: 23px; height: 23px; color: var(--amber); }
+  .acts button:active { transform: scale(.96); }
+  .acts button[disabled] { opacity: .45; pointer-events: none; }
+  .pay { border-top: 2px dashed var(--amber-line); padding-top: 16px; display: grid; gap: 12px; }
+  .pay-h { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+  .pay-h p { margin: 0; font-size: 17px; line-height: 1.35; font-weight: 500; } .pay-h p b { display: block; }
+  .pay-h > b { font: 400 30px/1 var(--big); white-space: nowrap; letter-spacing: -0.02em; } .pay-h > b small { font: 500 .7em/1 var(--font); }
+  .pay-r { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 17px; font-weight: 600; min-height: 44px; }
+  .srv .switch span { background: #8A5806; } .srv .switch input:checked + span { background: var(--ink); } .srv .switch span::after { background: var(--text); }
+  .srv .btn { background: var(--ink); color: var(--text); min-height: 56px; }
+  .srv .note { margin: 0; font-size: 14px; line-height: 1.4; font-weight: 500; }
+  .srv :focus-visible { outline-color: var(--ink); }
+  .srv .down-alert { margin: 0; background: #7A1505; color: #FFE9E2; } .srv .down-alert b { color: #fff; } .srv .down-alert.fup { background: var(--ink); color: var(--text); }
+  @media (min-width: 640px) { .srv { border-radius: 32px; margin: 0 var(--gutter) 26px; padding-top: 20px; } }
+
+  /* ── новый сервер ── */
+  .loc, .preset, .period-grid button { background: var(--cell); box-shadow: none; }
+  .loc[aria-pressed="true"], .preset[aria-pressed="true"], .period-grid button[aria-pressed="true"] { background: var(--amber); color: var(--ink); box-shadow: none; }
+  .loc[aria-pressed="true"] .from, .preset[aria-pressed="true"] :is(.pname, .pdisk, .pspeed, small), .period-grid button[aria-pressed="true"] span { color: var(--ink); }
+  [aria-pressed="true"] > .tick { background: var(--ink); color: var(--amber); }
+  .preset .pname { font-size: 13px; letter-spacing: 0; text-transform: none; }
+  .preset .pprice { font: 400 19px/1.2 var(--big); } .preset .pprice small { font-family: var(--font); }
+  .period-grid span.save { color: var(--accent-text); }
+  .readout { gap: 10px; }
+  .readout > div, .readout .over { position: relative; height: 176px; padding: 0 4px 12px; overflow: hidden; border-radius: 22px; background: var(--surface-2); box-shadow: none; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; color: var(--ink); }
+  .readout .over { box-shadow: inset 0 0 0 2px var(--text); }
+  .readout > div > i { position: absolute; left: 0; right: 0; bottom: 0; height: 68px; background: var(--amber); transition: height .5s cubic-bezier(.3, 1.25, .5, 1); }
+  .readout b { position: relative; font: 400 30px/1 var(--big); margin: 0 0 4px; } .readout span { position: relative; color: var(--ink); font-size: 13px; font-weight: 600; }
+  .buybar { left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + 20px + var(--sab)); padding: 10px 10px 10px 18px; border-radius: 26px; background: var(--amber); color: var(--ink); box-shadow: 0 -18px 30px 6px var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .buybar .price b { font: 400 22px/1.15 var(--big); } .buybar .price b small, .buybar .price > span { color: var(--ink); font-family: var(--font); }
+  .buybar .btn { background: var(--ink); color: var(--text); } .buybar .btn[disabled] { background: #8A5806; color: #FFF3DC; }
+  @media (hover: hover) { .buybar .btn:not(.tinted):hover, .srv .btn:not(.tinted):hover { background: #2A2013; } }
+  @media (min-width: 640px) { .buybar { left: calc(50% - 288px); right: calc(50% - 288px); padding: 10px 10px 10px 18px; } }
+
+  /* ── профиль ── */
+  .user-card .who b { font: 400 21px/1.2 var(--big); }
+  .hero-card { background: var(--amber); color: var(--ink); border-radius: 28px; box-shadow: none; }
+  .hero-card .lbl, .hero-card .meta, .hero-card .meta b, .hero-card .lbl svg { color: var(--ink); }
+  .hero-card .big { font: 400 46px/1.05 var(--big); letter-spacing: -0.03em; }
+  .hero-card .badge, .hero-card .badge.warn, .hero-card .badge.accent { background: var(--ink); color: var(--text); } .hero-card .badge.ok { background: var(--ink); color: var(--ok); }
+  .ref-card .head > div > span, .ref-card .earned span, .ref-card .cnt, .ref-card .head .icon-btn { color: var(--hint); }
+  .ref-card .earned b { font: 400 30px/1.1 var(--big); color: var(--accent-text); }
+  .ref-card .bar i { background: var(--amber); box-shadow: none; }
+  .ref-card .two .btn.primary { background: var(--amber); color: var(--ink); box-shadow: none; } .ref-card .two .btn { background: var(--surface-2); box-shadow: none; }
+  .amount-chips button[aria-pressed="true"] { background: var(--text); color: var(--ink); box-shadow: none; }
+  @media (max-width: 350px) { .t-chips { gap: 6px; } .t-chips button { font-size: 14px; padding: 0 2px; } .acts button { font-size: 13px; } .t-row b { font-size: 20px; } .t-card .btn { font-size: 16px; } .tabbar button, .tabbar button[aria-selected="true"] { font-size: 14px; } }
 </style>
 </head>
 <body>
@@ -358,7 +442,7 @@ const revealed = new Set();
 const B = { loc: null, cpu: null, ram: null, disk: null, os: null, password: '', period: '1m' };
 const LIVE = {}; // id → { power_status, conn_info, at }
 const PW_RE = /^[\x21-\x7e]{8,64}$/;
-let topupPrefill = null;
+let topupPrefill = null, topupFocus = false;  // сумма и прокрутка к пополнению, когда пришли из другого экрана
 
 // ───────── оформление ─────────
 const pref = { get(k) { try { return localStorage.getItem('bc_' + k); } catch (e) { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem('bc_' + k) : localStorage.setItem('bc_' + k, v); } catch (e) {} } };
@@ -451,6 +535,12 @@ function renderTabbar() {
 document.addEventListener('navchange', e => {
   document.body.classList.toggle('hidden-tabbar', e.detail.depth > 0 || !!(D && ((D.consent && D.consent.needed) || (D.subscription && D.subscription.needed))));
   document.body.classList.toggle('has-buybar', e.detail.depth === 0 && tab === 'new');
+  document.body.classList.toggle('home', !!document.querySelector('.tank'));
+  try {
+    const amber = '#F7A823', dark = '#17120B', tg = UI.tg;
+    if (tg && tg.isVersionAtLeast('6.1')) { tg.setHeaderColor(document.querySelector('.srv') ? amber : dark); tg.setBackgroundColor(dark); }
+    if (tg && tg.isVersionAtLeast('7.10')) tg.setBottomBarColor(document.querySelector('.tank') ? amber : dark);
+  } catch (err) {}
   if (window.FX) FX.calm(!!(D && D.consent && D.consent.needed) || (e.detail.depth === 0 ? (tab === 'new' || tab === 'profile') : false));
 });
 
@@ -470,10 +560,9 @@ function header(title, opts = {}) {
     h('button', { class: 'account', type: 'button', 'aria-label': 'Профиль', onclick: () => goTab('profile') },
       UI.avatar(u, 36, myAvatarSrc), h('div', { class: 'who' }, h('b', {}, displayName(u)), h('span', {}, 'ID ' + u.id))),
     h('div', { class: 'right' },
-      opts.hero ? h('button', { class: 'pill topup', type: 'button', onclick: () => goTab('profile') }, 'Пополнить', h('span', { class: 'nub', 'aria-hidden': 'true' }, icon('plus')))
-        : h('button', { class: 'pill bal num', type: 'button', 'aria-label': 'Баланс', onclick: () => goTab('profile') }, icon('wallet'), rub(D.balance_rub)),
+      h('button', { class: 'pill bal num', type: 'button', 'aria-label': 'Баланс', onclick: () => goTab('profile') }, icon('wallet'), rub(D.balance_rub)),
       adminBtn()));
-  return h('div', {}, top, announceBanner(), opts.hero || null, title ? h('h1', { class: 'large-title' }, title) : null, opts.sub ? h('div', { class: 'subtitle' }, opts.sub) : null);
+  return h('div', {}, top, announceBanner(), title ? h('h1', { class: 'large-title' }, title) : null, opts.sub ? h('div', { class: 'subtitle' }, opts.sub) : null);
 }
 function announceBanner() {
   const a = D.announce;
@@ -493,18 +582,6 @@ function leftText(left) {
   if (left >= 1) { const d = Math.floor(left); return `Осталось ${d} ${UI.plural(d, 'день', 'дня', 'дней')}`; }
   const hrs = Math.floor(left * 24);
   return hrs >= 1 ? `Осталось ${hrs} ${UI.plural(hrs, 'час', 'часа', 'часов')}` : 'Меньше часа';
-}
-// крупный остаток срока с полосой — в блоке «Оплата» на экране сервера
-function termBig(s) {
-  const left = s.expires_at ? (new Date(s.expires_at) - Date.now()) / 864e5 : null;
-  if (left == null) return row({ title: 'Оплачен до', detail: '—' });
-  const tone = left < 3 ? 'bad' : left < 7 ? 'warn' : '', d = Math.floor(left);
-  return h('div', { class: 'term-big' },
-    h('div', { class: 'tb' }, left >= 1
-      ? h('span', {}, h('span', { class: 'n' }, String(d)), h('span', { class: 'u' }, UI.plural(d, 'день остался', 'дня осталось', 'дней осталось')))
-      : h('span', { class: 'u', style: 'margin:0;font-size:18px;color:var(--danger)' }, leftText(left)),
-      h('span', { class: 'd' }, 'до ' + new Date(s.expires_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }))),
-    h('div', { class: 'bar ' + tone }, h('i', { style: `width:${Math.max(3, Math.min(100, left / 30 * 100))}%` })));
 }
 // мост из Bobr Nodes: вход (клиенты подключаются к нему) или выход (через него трафик идёт в интернет)
 const BRIDGE_T = { entry: ['↳ вход моста →', 'Вход моста'], exit: ['выход моста ←', 'Выход моста'] };
@@ -571,61 +648,138 @@ function serverStatus(s) {
   if (power === 'running') return { t: 'Включён', c: 'ok', live: true };
   return ST.active;
 }
-const statusBadge = st => h('span', { class: 'badge ' + st.c, role: 'status' },
-  st.busy ? h('i', { class: 'spin', 'aria-hidden': 'true' }) : h('i', { class: 'dot ' + st.c + (st.live ? ' live' : '') }), st.t + (st.busy ? '…' : ''));
-
 // ───────── Серверы ─────────
-function serversView() {
-  const act = D.servers.filter(s => s.status === 'active' && s.role !== 'member');
-  const monthly = act.reduce((a, s) => a + (+s.price_rub || 0), 0);
-  // прогноз: на сколько хватит баланса при нынешних ежемесячных платежах (грубо, по 30 дней)
-  const runway = monthly > 0 && D.balance_rub > 0 ? D.balance_rub / monthly * 30 : null;
-  const hero = h('section', { class: 'bal-hero', 'aria-label': 'Баланс' }, h('span', { class: 'eyebrow' }, 'Баланс'),
-    h('div', { class: 'amt num' }, rub(D.balance_rub).replace(/\s₽$/, ''), h('span', {}, '₽')),
-    runway != null && runway >= 1 && runway < 1100 ? h('p', {}, 'Хватит примерно до ', h('b', {}, new Date(Date.now() + runway * 864e5).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }))) : null,
-    D.servers.length ? h('p', { class: 'sub' }, `${D.servers.length} ${UI.plural(D.servers.length, 'сервер', 'сервера', 'серверов')}` + (monthly ? ` · ${rub(monthly)} в месяц` : '')) : null);
-  const wrap = h('div', {}, header(null, { hero }));
-  if (D.servers.length) wrap.append(h('div', { class: 'sec-h' }, h('h2', {}, 'Серверы', h('span', {}, String(D.servers.length))),
-    h('button', { type: 'button', onclick: () => goTab('new') }, icon('plus'), 'Новый')));
-  // входящие передачи: друг отправил сервер — принять или отклонить
-  ((D.transfers && D.transfers.incoming) || []).forEach(t => wrap.append(transferOfferCard(t)));
-  (D.share_invites || []).forEach(t => wrap.append(shareOfferCard(t)));
-  if (!D.servers.length) {
-    wrap.append(h('div', { class: 'empty' }, icon('server'), h('b', {}, 'Пока нет серверов'),
-      'Соберите конфигурацию — сервер будет готов через 1–3 минуты.',
-      h('button', { class: 'btn', type: 'button', onclick: () => goTab('new') }, icon('plus'), 'Собрать сервер')));
-    return wrap;
-  }
-  const grid = h('div', { class: 'server-grid' });
-  wrap.append(grid);
-  bridgeOrder(D.servers).forEach(s => {
-    const st = serverStatus(s);
-    // остаток считаем от точной даты окончания: полные дни, а в последние сутки — часы
-    const left = s.expires_at ? (new Date(s.expires_at) - Date.now()) / 864e5 : null;
-    const days = left == null ? null : Math.max(0, Math.floor(left));
-    const pct = left == null ? 0 : Math.max(3, Math.min(100, left / 30 * 100));
-    const bar = left == null ? '' : left < 3 ? 'bad' : left < 7 ? 'warn' : '';
-    const owner = s.role !== 'member', ok = st.c === 'ok';
-    const shared = (s.members || []).filter(m => m.status === 'active').length;
-    const spec = [s.cpu + ' vCPU', s.ram + ' ГБ', s.disk + ' ГБ', s.speed, !owner ? 'общий доступ' : shared ? 'доступ: ' + shared : ''].filter(Boolean).join(' · ');
-    const showTerm = days != null && s.status !== 'provisioning';
-    grid.append(h('button', { class: 'server-card' + (owner && showTerm && left < 3 ? ' due' : ''), type: 'button',
-      'aria-label': [s.name, st.t, showTerm ? leftText(left) : ''].filter(Boolean).join(', '), onclick: () => UI.nav.push(() => serverView(s.id)) },
-      h('div', { class: 'top' }, h('span', { class: 'flag-tile', 'aria-hidden': 'true' }, s.flag),
-        h('div', { style: 'flex:1;min-width:0' }, h('div', { class: 'name' }, s.name, s.bridge ? h('span', { class: 'bridge-mark', title: 'Мост Bobr Nodes' }, ' ⇄') : null),
-          h('div', { class: 'ip' }, ok ? h('i', { class: 'dot ok live' }) : null, s.status === 'provisioning' ? 'Создаётся…' : (s.ip || '—')), bridgeLine(s)),
-        // «всё хорошо» видно по зелёной точке у адреса, справа — цена; иначе справа статус
-        ok && owner ? h('div', { class: 'price' }, h('b', {}, rub(s.price_rub)), h('span', {}, 'в месяц'))
-          : ok ? null : statusBadge(st)),
-      h('div', { class: 'spec-line' }, spec),
-      s.fup ? h('div', { class: 'spec-line', style: 'color:var(--warn);margin-top:4px' }, `Скорость ограничена до ${s.fup.mbit || '—'} Мбит/с до ${shortDate(s.fup.until)}`) : null,
-      showTerm ? h('div', { class: 'term' },
-        h('div', { class: 'term-row' }, h('span', { class: 'left ' + bar }, leftText(left)),
-          h('span', {}, s.auto_renew && owner ? icon('renew') : null, 'до ' + shortDate(s.expires_at))),
-        h('div', { class: 'bar ' + bar }, h('i', { style: `width:${pct}%` }))) : null));
+/* План списаний: что и когда спишется с баланса и на что хватит денег. Автопродление срабатывает за сутки до
+   окончания, поэтому деньги нужны к этому дню, а не к самой дате. Деньги идут на ближайшие продления по порядку.
+   ok — хватает, lack — сколько не хватает первому непокрытому; need — сколько добавить, чтобы хватило на все по одному разу;
+   until — первый день, когда денег уже не хватит (null — хватит больше чем на год). */
+function payPlan(servers, balance, now) {
+  const DAY = 864e5, kop = x => Math.round((+x || 0) * 100);
+  const items = servers.filter(s => s.role !== 'member' && s.auto_renew && s.expires_at && ['active', 'suspended'].includes(s.status))
+    .map(s => ({ s, at: Math.max(now, new Date(s.expires_at).getTime() - DAY), price: kop(s.price_rub), ok: false, lack: 0 }))
+    .sort((a, b) => a.at - b.at || a.s.id - b.s.id);
+  let left = kop(balance), first = null;
+  items.forEach(x => {
+    if (!first && left >= x.price) { x.ok = true; left -= x.price; }
+    else if (!first) { first = x; x.lack = (x.price - Math.max(0, left)) / 100; }
   });
-  const due = D.servers.filter(s => s.role !== 'member' && s.days_left != null && s.days_left < 3 && !s.auto_renew);
-  if (due.length) wrap.append(h('div', { class: 'announce warn', role: 'status' }, icon('info'), h('p', {}, 'Скоро закончится оплата: ' + due.map(s => s.name).join(', ') + '. Включите автопродление или продлите вручную.')));
+  const total = items.reduce((a, x) => a + x.price, 0);
+  let until = first ? first.at : null;
+  if (!first && total > 0) {  // хватает на все по разу — смотрим следующие месяцы
+    const q = items.map(x => ({ at: x.at + 30 * DAY, price: x.price }));
+    while (until === null) {
+      q.sort((a, b) => a.at - b.at);
+      if (q[0].at > now + 400 * DAY) break;
+      if (left < q[0].price) until = q[0].at; else { left -= q[0].price; q[0].at += 30 * DAY; }
+    }
+  }
+  return { items, first, until, need: Math.max(0, total - Math.max(0, kop(balance))) / 100 };
+}
+/* конец payPlan */
+const NB = '\u00a0';
+const longDate = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }).replace(' ', NB);
+const chargeDay = t => t <= Date.now() + 36e5 ? 'сегодня' : longDate(t);
+const byCard = () => !!(D.autopay && D.autopay.available && D.autopay.enabled && D.autopay.methods);
+function planText(p, preview) {
+  if (!p.items.length) return D.servers.some(s => s.role !== 'member') ? 'Автопродление выключено: сам баланс расходоваться не будет' : '';
+  const f = p.first;
+  if (!f) return p.until ? `Хватит на все серверы. До${NB}${longDate(p.until)} можно не думать` : 'Хватит на все серверы больше чем на год';
+  const lack = rub(Math.ceil(f.lack)).replace(/\s/g, NB);
+  if (byCard() && !preview) return `Списание ${chargeDay(f.at)}. Недостающие ${lack} возьмём с${NB}привязанного счёта`;
+  const paid = p.items.some(x => x.ok);
+  return paid ? `Хватит до${NB}${longDate(f.at)}. Потом на ${f.s.name} не${NB}хватит ${lack}` : `На ${f.s.name} не${NB}хватает ${lack}. Списание ${chargeDay(f.at)}`;
+}
+let liqAt = null, homeAdd = 0, homeAll = false;  // где стоял янтарь при прошлой отрисовке — чтобы он плавно перетекал, а не прыгал
+function serversView() {
+  const mine = D.servers.filter(s => s.role !== 'member');
+  const monthly = mine.filter(s => s.status === 'active').reduce((a, s) => a + (+s.price_rub || 0), 0);
+  const lbl = h('span', {}, 'Баланс'), num = h('span'), sum = h('h1', { class: 't-sum', 'aria-live': 'polite' }, num, h('small', {}, NB + '₽'));
+  const say = h('p', { class: 't-say' }), liq = h('div', {}, h('div', { class: 'wave' }), h('div', { class: 'body' }));
+  const wrap = h('div', { class: 'tank' }, h('div', { class: 'liq', 'aria-hidden': 'true' }, liq),
+    h('div', { class: 't-top' }, lbl, h('div', { class: 'right' }, adminBtn(),
+      h('button', { class: 'ava', type: 'button', 'aria-label': 'Профиль: ' + displayName(D.user), onclick: () => goTab('profile') }, UI.avatar(D.user, 44, myAvatarSrc)))),
+    sum, say, D.servers.length ? h('p', { class: 't-sub' }, `${D.servers.length} ${UI.plural(D.servers.length, 'сервер', 'сервера', 'серверов')}` + (monthly ? ` · ${rub(monthly)} в месяц` : '')) : null,
+    announceBanner(),
+    // входящие передачи и приглашения: принять или отклонить
+    ((D.transfers && D.transfers.incoming) || []).map(transferOfferCard), (D.share_invites || []).map(shareOfferCard));
+
+  const gap = h('div', { class: 't-gap' }), card = h('div', { class: 't-card' });
+  const list = h('div', { class: 't-list' }), rows = new Map();
+  const base = payPlan(D.servers, D.balance_rub, Date.now());
+  // сверху — то, за что баланс не платит: создаются, общий доступ, без автопродления; ниже платежи, ближайший — у янтаря
+  const paying = new Set(base.items.map(x => x.s.id));
+  const rest = bridgeOrder(D.servers).filter(s => !paying.has(s.id));
+  const line = (s, at) => {
+    const st = serverStatus(s), left = s.expires_at ? (new Date(s.expires_at) - Date.now()) / 864e5 : null;
+    const calm = st.c === 'ok' || st.t === 'Выключен';
+    const note = h('i', { class: calm ? '' : st.busy ? 'lack' : 'bad' }, calm ? (st.t === 'Выключен' ? 'Выключен · ' : '') + (s.ip || '—') : st.t + (st.busy ? '…' : ''));
+    const right = s.status === 'provisioning' ? 'готовится' : s.role === 'member' ? 'общий доступ' : at ? chargeDay(at) : s.expires_at ? (left <= 0 ? 'срок вышел' : 'до ' + shortDate(s.expires_at)) : '';
+    const b = h('button', { class: 't-row', type: 'button', onclick: () => UI.nav.push(() => serverView(s.id)) },
+      h('span', {}, h('b', {}, s.flag ? h('span', { class: 'fl', 'aria-hidden': 'true' }, s.flag) : null, s.name, s.bridge ? ' ⇄' : null), note),
+      h('span', {}, h('b', {}, s.role === 'member' ? '' : rub(s.price_rub)), h('i', { class: !at && s.role !== 'member' && left != null && left < 3 ? 'bad' : '' }, right)));
+    rows.set(s.id, { b, note, was: [note.textContent, note.className], calm });
+    return b;
+  };
+  // когда серверов много, дальние платежи свёрнуты в одну строку — ближайшие и пополнение остаются на экране
+  const far = base.items.length > 6 && !homeAll ? base.items.slice(5) : [], near = far.length ? base.items.slice(0, 5) : base.items;
+  const farNote = h('i'), farRow = far.length ? h('button', { class: 't-row', type: 'button', onclick: () => { homeAll = true; UI.haptic('select'); UI.nav.refresh(); } },
+    h('span', {}, h('b', {}, `Ещё ${far.length} ${UI.plural(far.length, 'сервер', 'сервера', 'серверов')}`), farNote), h('span', {}, h('b', {}, 'Показать'), h('i', {}, 'с ' + longDate(far[0].at)))) : null;
+  list.append(...rest.map(s => line(s, 0)), ...(farRow ? [farRow] : []), ...near.slice().reverse().map(x => line(x.s, x.at)));
+
+  if (!D.servers.length) wrap.append(h('div', { class: 'empty' }, h('b', {}, 'Пока нет серверов'), 'Соберите конфигурацию, и через 1–3 минуты сервер будет готов.'));
+  else wrap.append(list);
+  wrap.append(gap, card);
+
+  // пополнение: сумма сразу показывает, до какого числа хватит; оплата — в профиле
+  const { min_topup_rub: min, max_topup_rub: max } = D.cfg;
+  const chips = [0, ...[300, 500, 1000, 2000, 3000].filter(a => a >= min && a <= max).slice(0, 3)];
+  if (!chips.includes(homeAdd)) homeAdd = 0;
+  const box = h('div', { class: 't-chips', role: 'group', 'aria-label': 'Примерить сумму пополнения' }, chips.map(a => h('button', { type: 'button', onclick: () => { homeAdd = a; UI.haptic('select'); paint(); } }, a ? '+' + a : 'Сейчас')));
+  const go = h('button', { class: 'btn', type: 'button' });
+  if (D.servers.length) card.append(box, go);
+  else card.append(h('button', { class: 'btn', type: 'button', onclick: () => goTab('new') }, 'Собрать сервер'), h('button', { class: 'btn secondary', type: 'button', onclick: () => goTab('profile') }, 'Пополнить баланс'));
+
+  let shown = null, covered = 0;
+  const paint = () => {
+    const bal = D.balance_rub + homeAdd, p = payPlan(D.servers, bal, Date.now());
+    lbl.textContent = homeAdd ? 'Баланс после пополнения' : 'Баланс';
+    UI.tween(num, shown, bal, v => rub(v).replace(/\s?₽$/, ''), 500); shown = bal;
+    const len = rub(bal).length; sum.classList.toggle('long', len > 7 && len < 11); sum.classList.toggle('huge', len >= 11);
+    say.textContent = planText(p, homeAdd > 0); say.style.display = say.textContent ? '' : 'none';
+    [...box.children].forEach((b, i) => b.setAttribute('aria-pressed', String(chips[i] === homeAdd)));
+    const need = Math.min(max, Math.max(min, Math.ceil(p.need)));  // не примеряем сумму — предлагаем ту, которой хватит на всё
+    const pay = homeAdd || (p.need > 0 && !byCard() ? need : 0);
+    go.textContent = pay ? 'Пополнить на ' + rub(pay) : 'Пополнить баланс';
+    go.onclick = () => { topupPrefill = pay || null; topupFocus = true; goTab('profile'); };
+    covered = 0;
+    p.items.forEach(x => {
+      const r = rows.get(x.s.id); if (!r) return;
+      r.b.classList.toggle('on', x.ok); if (x.ok) covered++;
+      const lack = x === p.first && r.calm && !byCard();
+      r.note.textContent = lack ? `не${NB}хватает ` + rub(Math.ceil(x.lack)) : r.was[0]; r.note.className = lack ? 'lack' : r.was[1];
+      r.b.setAttribute('aria-label', `${x.s.name}, ${rub(x.s.price_rub)}, списание ${chargeDay(x.at)}, ` + (x.ok ? 'деньги есть' : 'денег пока не хватает'));
+    });
+    if (farRow) {
+      const all = !p.first, odd = far.some(x => { const c = serverStatus(x.s); return c.c === 'bad'; });
+      farRow.classList.toggle('on', all); if (all) covered++;
+      farNote.textContent = odd ? 'есть недоступные' : all ? 'денег хватает' : 'денег хватит не на все'; farNote.className = odd ? 'bad' : '';
+    }
+    level(true);
+  };
+  /* уровень: граница между накрытыми и ненакрытыми строками; пустой баланс — у самого дна */
+  function level(move) {
+    if (!wrap.isConnected) return;
+    const top = covered ? list.offsetTop + list.children[list.children.length - covered].offsetTop - (covered === list.children.length ? 24 : 14)
+      : D.balance_rub + homeAdd > 0 ? gap.offsetTop + 2 : card.offsetTop + card.offsetHeight - 30;
+    const set = y => { liq.style.transform = `translateY(${Math.round(y)}px)`; };
+    if (!move) liq.style.transition = 'none';
+    else if (liqAt === null) { liq.style.transition = 'none'; set(wrap.offsetHeight); }
+    else if (!liq.style.transform) { liq.style.transition = 'none'; set(liqAt); }
+    liq.offsetHeight; if (move) liq.style.transition = '';
+    set(top); liqAt = top;
+  }
+  requestAnimationFrame(() => { level(true); if (window.ResizeObserver) { let n = 0; new ResizeObserver(() => { if (n++) level(false); }).observe(wrap); } });
+  paint();
   return wrap;
 }
 
@@ -665,10 +819,12 @@ function serverView(id) {
     if (await UI.run(() => api(`/servers/${s.id}/net/${what}`, 'POST'), o.done) !== undefined) await refresh();
   };
   const acc = s.access || { protocol: 'ssh', port: 22, login: 'root' }, rdp = acc.protocol === 'rdp';
-  const v = h('div', {},
-    UI.nav.backLink('Серверы'),
-    h('div', { class: 'hero' }, h('span', { class: 'flag-tile', 'aria-hidden': 'true' }, s.flag),
-      h('div', {}, h('h1', {}, s.name, s.bridge ? h('span', { class: 'bridge-mark' }, ' ⇄') : null), statusBadge(st))));
+  const owner = s.role !== 'member';
+  const head = h('section', { class: 'srv' }, UI.nav.backLink('Серверы'),
+    h('div', { class: 'srv-h' }, h('h1', { class: s.name.length > 6 ? 'long' : '' }, s.name, s.bridge ? ' ⇄' : null),
+      h('div', {}, h('div', { class: 'stt' + (st.c === 'bad' ? ' bad' : ''), role: 'status' }, st.busy ? h('i', { class: 'spin', 'aria-hidden': 'true' }) : null, st.t + (st.busy ? '…' : '')),
+        h('p', {}, h('span', { 'aria-hidden': 'true' }, s.flag, ' '), [`${s.cpu} vCPU`, `${s.ram} ГБ`, `${s.disk} ГБ`].join(' · '), s.speed ? h('span', { style: 'display:block' }, 'до ' + s.speed) : null))));
+  const v = h('div', {}, head);
   if (s.bridge && BRIDGE_T[s.bridge.role]) v.append(group(null, [row({ icon: 'globe', tile: '#5E5CE6', title: BRIDGE_T[s.bridge.role][1] + (s.bridge.peer ? ': ' + s.bridge.peer : ''), cls: 'wrap',
     sub: s.bridge.role === 'entry' ? 'Отмечен в Bobr Nodes: клиенты подключаются сюда, а в интернет выходят через ноду-выход.' : 'Отмечен в Bobr Nodes: через эту ноду мост выводит трафик в интернет.' })]));
 
@@ -676,54 +832,78 @@ function serverView(id) {
     sub: 'Обычно 3–10 минут. Когда сервер будет готов, в чат придёт сообщение, а новый пароль появится здесь.' })]));
 
   if (s.status === 'provisioning') {
-    v.append(group(null, [row({ title: 'Сервер создаётся', sub: 'Обычно это 1–3 минуты. Адрес и пароль появятся здесь и придут в чат.' })]));
+    head.append(h('p', { class: 'note', style: 'font-size:17px' }, 'Сервер создаётся, обычно это 1–3 минуты. Адрес и пароль появятся здесь и придут в чат.'));
     return v;
   }
-  if (s.role !== 'member' && live) v.append(sniBox(s));
-  if (s.fup) v.append(h('div', { class: 'down-alert fup', role: 'status' }, h('b', {}, 'Скорость ограничена провайдером'),
+  if (s.fup) head.append(h('div', { class: 'down-alert fup', role: 'status' }, h('b', {}, 'Скорость ограничена провайдером'),
     ` до ${UI.date(s.fup.until)}: канал ${s.fup.mbit || '—'} Мбит/с. Средняя загрузка за несколько часов была выше нормы (Fair Use) — ограничение снимется само.`));
-  if (s.down_since) v.append(h('div', { class: 'down-alert', role: 'alert' }, h('b', {}, 'Сервер не отвечает'), ` с ${UI.date(s.down_since)}. Попробуйте перезагрузить его — если не поможет, откройте «Как подключиться» или напишите в поддержку.`));
-  v.append(group('Подключение', [
-    row({ title: 'IP-адрес', detail: h('span', { class: 'mono' }, s.ip || '—'), right: s.ip ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Скопировать IP', onclick: () => UI.copy(s.ip, 'IP') }, icon('copy')) : null }),
+  if (s.down_since) head.append(h('div', { class: 'down-alert', role: 'alert' }, h('b', {}, 'Сервер не отвечает'), ` с ${UI.date(s.down_since)}. Попробуйте перезагрузить его — если не поможет, откройте «Как подключиться» или напишите в поддержку.`));
+
+  // доступ: адрес, вход и пароль — копируются одним касанием
+  const accR = (t, val, ...bt) => h('div', { class: 'acc-r' }, h('div', {}, h('span', {}, t), h('b', {}, val)), h('div', { class: 'bt' }, bt));
+  const ib = (ic, label, onclick) => h('button', { type: 'button', 'aria-label': label, onclick }, icon(ic));
+  head.append(h('div', { class: 'acc' },
+    accR('Адрес', s.ip || '—', s.ip ? ib('copy', 'Скопировать IP', () => UI.copy(s.ip, 'IP')) : null),
+    accR('Пароль ' + acc.login, pw, ...(s.password ? [ib(revealed.has(s.id) ? 'eyeOff' : 'eye', revealed.has(s.id) ? 'Скрыть пароль' : 'Показать пароль', () => { revealed.has(s.id) ? revealed.delete(s.id) : revealed.add(s.id); UI.nav.refresh(); }),
+      ib('copy', 'Скопировать пароль', () => UI.copy(s.password, 'Пароль'))] : [])),
+    h('div', { class: 'two' }, h('button', { type: 'button', onclick: () => UI.copy((L && L.conn_info) || `IP: ${s.ip || '—'}\nОС: ${s.os_label || s.os}\n` + (rdp ? `Вход: удалённый рабочий стол (RDP), порт ${acc.port}\n` : '') + `Логин: ${acc.login}\nПароль: ${s.password || '—'}`, 'Доступ') }, 'Скопировать всё'),
+      h('button', { type: 'button', onclick: () => UI.nav.push(() => howtoView(s)) }, 'Как подключиться'))));
+
+  const reinstall = () => pickOS(s.os, 'Выберите систему', async os => {
+      const ok = await UI.ask({ title: 'Переустановить систему?', message: `Установим ${osName(os)}. Все данные на сервере будут стёрты.`, buttons: [{ id: 'y', text: 'Переустановить', type: 'destructive' }] });
+      if (!ok) return;
+      // статус показываем сразу, не дожидаясь ответа Astra (он бывает до двух минут)
+      const was = [s.reinstalling, s.reinstall_os_label];
+      s.reinstalling = true; s.reinstall_os_label = osName(os); UI.nav.refresh();
+      const r = await UI.run(() => api(`/servers/${s.id}/action`, 'POST', { action: 'reinstall', os }), 'Переустановка началась — пришлём сообщение, когда закончится');
+      if (r === undefined) { [s.reinstalling, s.reinstall_os_label] = was; UI.nav.refresh(); }
+      await refresh();
+    }, { cpu: s.cpu, ram: s.ram, disk: s.disk }, true);
+  const A = (ic, label, off, onclick) => h('button', { type: 'button', disabled: off, onclick }, icon(ic), label);
+  head.append(h('div', { class: 'acts' },
+    A('restart', 'Перезапуск', !live || pend || power === 'stopped', act('reboot', { done: 'Сервер перезагружается', ask: { title: 'Перезагрузить сервер?', message: 'Соединения на несколько секунд прервутся.', buttons: [{ id: 'y', text: 'Перезагрузить' }] } })),
+    power === 'stopped' ? A('power', 'Включить', !live || pend, act('start', { done: 'Сервер включается' }))
+      : A('stop', 'Выключить', !live || pend, act('stop', { done: 'Сервер выключается', ask: { title: 'Выключить сервер?', message: 'Сайты и сервисы на нём станут недоступны, пока вы его не включите.', buttons: [{ id: 'y', text: 'Выключить', type: 'destructive' }] } })),
+    A('terminal', 'Консоль', !live, act('vnc')),
+    owner ? [A('disc', 'Система', !live, reinstall), A('stack', 'Мощность', !live, () => upgradeSheet(s)), A('text', 'Имя', !live, () => renameSheet(s))] : null));
+
+  // оплата
+  const left = s.expires_at ? (new Date(s.expires_at) - Date.now()) / 864e5 : null;
+  const paid = h('div', { class: 'pay' }, h('div', { class: 'pay-h' },
+    h('p', {}, s.expires_at ? (left > 0 ? 'Оплачен до ' : 'Был оплачен до ') + longDate(s.expires_at) : 'Срок уточняется', left != null ? h('b', {}, leftText(left)) : null),
+    h('b', {}, rub(s.price_rub).replace(/\s?₽$/, ''), h('small', {}, NB + '₽'))));
+  if (owner) paid.append(h('div', { class: 'pay-r' }, 'Продлевать автоматически', UI.toggle(s.auto_renew, async (val, input) => {
+    const r = await UI.run(() => api(`/servers/${s.id}/autorenew`, 'POST', { value: val }), val ? 'Автопродление включено' : 'Автопродление выключено');
+    if (r === undefined) { input.checked = !val; return; }
+    s.auto_renew = val; payNote.textContent = renewText();
+  }, 'Продлевать автоматически')));
+  const renewText = () => {
+    if (!owner) return 'Спишем с вашего баланса, сервер владельца продлится. Автопродление и остальные настройки — у владельца.';
+    if (!s.auto_renew) return 'Без автопродления сервер остановится, когда закончится оплаченный срок.';
+    const x = payPlan(D.servers, D.balance_rub, Date.now()).items.find(i => i.s.id === s.id);
+    return x ? `Спишем ${chargeDay(x.at)}, за сутки до окончания. ` + (x.ok ? 'Денег на балансе хватает.' : byCard() ? 'Недостающее возьмём с привязанного счёта.' : 'Сейчас денег на балансе не хватает.') : 'Спишем за сутки до окончания.';
+  };
+  const payNote = h('p', { class: 'note' }, renewText());
+  paid.append(h('button', { class: 'btn', type: 'button', onclick: async () => {
+    const ok = await UI.ask({ title: 'Продлить сервер?', message: owner ? `Спишем ${rub(s.price_rub)} с баланса. Сейчас на балансе ${rub(D.balance_rub)}.`
+      : `Спишем ${rub(s.price_rub)} с вашего баланса — сервер владельца продлится на 30 дней. Сейчас на балансе ${rub(D.balance_rub)}.`, buttons: [{ id: 'y', text: 'Продлить' }] });
+    if (!ok) return;
+    if (await UI.run(() => api(`/servers/${s.id}/renew`, 'POST'), 'Продлено на 30 дней') !== undefined) await refresh();
+  } }, owner ? 'Продлить на 30 дней' : 'Продлить со своего баланса'), payNote);
+  head.append(paid);
+
+  if (owner && live) v.append(sniBox(s));
+  const more = [
     (s.extra_ips || []).length ? row({ title: 'Доп. IPv4', cls: 'wrap', detail: h('span', { class: 'mono' }, s.extra_ips.join(', ')) }) : null,
     s.ipv6 ? row({ title: 'IPv6', cls: 'wrap', detail: h('span', { class: 'mono', style: 'font-size:13px' }, s.ipv6) }) : null,
-    row({ title: 'Пользователь', detail: h('span', { class: 'mono' }, acc.login) }),
-    row({ title: 'Пароль', detail: h('span', { class: 'mono' }, pw), right: s.password ? h('span', { style: 'display:flex;gap:10px' },
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': revealed.has(s.id) ? 'Скрыть пароль' : 'Показать пароль', onclick: () => { revealed.has(s.id) ? revealed.delete(s.id) : revealed.add(s.id); UI.nav.refresh(); } }, icon(revealed.has(s.id) ? 'eyeOff' : 'eye')),
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Скопировать пароль', onclick: () => UI.copy(s.password, 'Пароль') }, icon('copy'))) : null }),
-    row({ title: 'Скопировать всё', cls: 'accent', onClick: () => UI.copy((L && L.conn_info) || `IP: ${s.ip || '—'}\nОС: ${s.os_label || s.os}\n` + (rdp ? `Вход: удалённый рабочий стол (RDP), порт ${acc.port}\n` : '') + `Логин: ${acc.login}\nПароль: ${s.password || '—'}`, 'Доступ') }),
-    row({ icon: 'info', tile: '#34AADC', title: 'Как подключиться', sub: 'Windows, Mac, Linux, телефон', onClick: () => UI.nav.push(() => howtoView(s)) }),
     s.astra_id ? row({ title: 'ID у Astra', sub: 'Видите только вы как админ', detail: h('span', { class: 'mono' }, '#' + s.astra_id),
       right: h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Скопировать ID', onclick: () => UI.copy(String(s.astra_id), 'ID') }, icon('copy')) }) : null,
-  ].filter(Boolean), !s.ip ? null : rdp ? 'Вход через «Подключение к удалённому рабочему столу» (RDP): адрес ' + s.ip + ', пользователь ' + acc.login + '.'
-    : h('span', {}, 'Подключение: ', h('span', { class: 'mono', style: 'font-size:13px' }, `ssh ${acc.login}@` + s.ip))));
-
-  v.append(h('div', { class: 'power' },
-    h('button', { type: 'button', disabled: !live || pend || power === 'running', onclick: act('start', { done: 'Сервер включается' }) }, h('span', {}, icon('power')), 'Включить'),
-    h('button', { type: 'button', disabled: !live || pend || power === 'stopped', onclick: act('reboot', { done: 'Сервер перезагружается', ask: { title: 'Перезагрузить сервер?', message: 'Соединения на несколько секунд прервутся.', buttons: [{ id: 'y', text: 'Перезагрузить' }] } }) }, h('span', {}, icon('restart')), 'Перезагрузить'),
-    h('button', { type: 'button', disabled: !live || pend || power === 'stopped', onclick: act('stop', { done: 'Сервер выключается', ask: { title: 'Выключить сервер?', message: 'Сайты и сервисы на нём станут недоступны, пока вы его не включите.', buttons: [{ id: 'y', text: 'Выключить', type: 'destructive' }] } }) }, h('span', {}, icon('stop')), 'Выключить')));
+  ].filter(Boolean);
+  if (more.length) v.append(group('Подключение', more));
 
   if (s.role === 'member') return memberTail(v, s, live, act);
 
-  v.append(group('Оплата', [
-    termBig(s),
-    row({ title: 'Стоимость', detail: rub(s.price_rub) + ' в месяц' }),
-    row({ title: 'Автопродление', right: UI.toggle(s.auto_renew, async (val, input) => {
-      const r = await UI.run(() => api(`/servers/${s.id}/autorenew`, 'POST', { value: val }), val ? 'Автопродление включено' : 'Автопродление выключено');
-      if (r === undefined) { input.checked = !val; return; }
-      s.auto_renew = val;
-    }, 'Автопродление') }),
-    row({ title: 'Продлить на 30 дней', cls: 'accent', onClick: async () => {
-      const ok = await UI.ask({ title: 'Продлить сервер?', message: `Спишем ${rub(s.price_rub)} с баланса. Сейчас на балансе ${rub(D.balance_rub)}.`, buttons: [{ id: 'y', text: 'Продлить' }] });
-      if (!ok) return;
-      if (await UI.run(() => api(`/servers/${s.id}/renew`, 'POST'), 'Продлено на 30 дней') !== undefined) await refresh();
-    } }),
-  ], s.auto_renew ? 'Продлим автоматически за сутки до окончания, если на балансе хватит денег.' : 'Без автопродления сервер остановится, когда закончится оплаченный срок.'));
-
   v.append(group('Управление', [
-    row({ icon: 'stack', tile: '#34C759', title: 'Мощность', sub: s.speed ? 'Канал до ' + s.speed : null, detail: `${s.cpu} vCPU, ${s.ram} ГБ`, onClick: () => upgradeSheet(s) }),
-    row({ icon: 'text', tile: '#8E8E93', title: 'Переименовать', onClick: () => renameSheet(s) }),
-    row({ icon: 'terminal', tile: '#5856D6', title: 'Консоль VNC', onClick: act('vnc') }),
     row({ icon: 'plus', tile: '#34AADC', title: 'Дополнительный IPv4', sub: (s.extra_ips || []).length ? 'Уже есть: ' + s.extra_ips.length : 'Ещё один адрес, оплата каждый месяц',
       detail: rub(D.cfg.extra_ip_price_rub), onClick: net('add-ip', { title: 'Купить дополнительный IPv4?', message: `Сервер получит ещё один IPv4-адрес. Сейчас спишем ${rub(D.cfg.extra_ip_price_rub)} за первый месяц, дальше эта сумма добавится к продлению сервера.`, yes: 'Купить', done: 'Подключаем адрес — пришлём сообщение' }) }),
     s.ipv6 ? row({ icon: 'globe', tile: '#30B0C7', title: 'IPv6', sub: s.ipv6, cls: 'wrap', onClick: () => ipv6Sheet(s, net) })
@@ -736,16 +916,6 @@ function serverView(id) {
       const r = await withCode(s, 'password', 'сброс пароля', code => api(`/servers/${s.id}/action`, 'POST', { action: 'password', code }), 'Пароль сбрасывается');
       if (r !== undefined) { PENDING[s.id] = { a: 'password', at: Date.now(), ip: s.ip }; UI.nav.refresh(); }
     } }),
-    row({ icon: 'disc', tile: '#8E8E93', title: 'Переустановка', detail: s.os_label || osName(s.os), onClick: () => pickOS(s.os, 'Выберите систему', async os => {
-      const ok = await UI.ask({ title: 'Переустановить систему?', message: `Установим ${osName(os)}. Все данные на сервере будут стёрты.`, buttons: [{ id: 'y', text: 'Переустановить', type: 'destructive' }] });
-      if (!ok) return;
-      // статус показываем сразу, не дожидаясь ответа Astra (он бывает до двух минут)
-      const was = [s.reinstalling, s.reinstall_os_label];
-      s.reinstalling = true; s.reinstall_os_label = osName(os); UI.nav.refresh();
-      const r = await UI.run(() => api(`/servers/${s.id}/action`, 'POST', { action: 'reinstall', os }), 'Переустановка началась — пришлём сообщение, когда закончится');
-      if (r === undefined) { [s.reinstalling, s.reinstall_os_label] = was; UI.nav.refresh(); }
-      await refresh();
-    }, { cpu: s.cpu, ram: s.ram, disk: s.disk }, true) }),
   ].map(r => { if (!live) r.classList.add('is-disabled'); return r; })));
 
   const extra = [row({ icon: 'doc', tile: '#8E8E93', title: 'Журнал действий', sub: 'Кто и что делал с сервером', onClick: () => UI.nav.push(() => logView(s)) })];
@@ -755,7 +925,8 @@ function serverView(id) {
       if (r === undefined) { input.checked = !val; return; }
       s.monitor = val;
     }, 'Следить за доступностью') }));
-  v.append(group(null, extra, D.monitor_enabled ? 'Проверяем каждую минуту снаружи. Если сервер не отвечает 3 минуты, присылаем сообщение с кнопкой перезагрузки — вам и тем, у кого есть общий доступ.' : null));
+  const extraBox = group(null, extra, D.monitor_enabled ? 'Проверяем каждую минуту снаружи. Если сервер не отвечает 3 минуты, присылаем сообщение с кнопкой перезагрузки — вам и тем, у кого есть общий доступ.' : null);
+  v.append(extraBox);
   v.append(group(null, [row({ icon: 'lifebuoy', tile: '#34C759', title: 'Написать в поддержку', sub: 'Вопрос по этому серверу', onClick: () => UI.nav.push(() => newTicketView(s.id)) })]));
 
   // общий доступ
@@ -798,7 +969,7 @@ function serverView(id) {
     UI.toast('Сервер удалён, вернули ' + rub(r.refund_rub));
     await load(); UI.nav.back();
   } })], `Вернём ${rub(s.refund_rub)} за неиспользованные дни.`));
-  return UI.twoCols(v, UI.byTitle(v, 'Управление'));
+  return UI.twoCols(v, extraBox);
 }
 
 /* Опасное действие с кодом из бота (если включено в админке): fn(code) → Promise. */
@@ -943,20 +1114,7 @@ function logView(s) {
 
 function memberTail(v, s, live, act) {
   const o = s.owner || {};
-  v.append(group('Оплата', [
-    termBig(s),
-    row({ title: 'Стоимость', detail: rub(s.price_rub) + ' в месяц' }),
-    row({ title: 'Продлить со своего баланса', cls: 'accent', onClick: async () => {
-      const ok = await UI.ask({ title: 'Продлить сервер?', message: `Спишем ${rub(s.price_rub)} с вашего баланса — сервер владельца продлится на 30 дней. Сейчас на балансе ${rub(D.balance_rub)}.`, buttons: [{ id: 'y', text: 'Продлить' }] });
-      if (!ok) return;
-      if (await UI.run(() => api(`/servers/${s.id}/renew`, 'POST'), 'Продлено на 30 дней') !== undefined) await refresh();
-    } }),
-  ], 'Автопродление и остальные настройки — у владельца.'));
-  v.append(group('Управление', [
-    row({ icon: 'terminal', tile: '#5856D6', title: 'Консоль VNC', onClick: act('vnc') }),
-  ].map(r => { if (!live) r.classList.add('is-disabled'); return r; })));
   v.append(group(null, [
-    row({ icon: 'info', tile: '#34AADC', title: 'Как подключиться', onClick: () => UI.nav.push(() => howtoView(s)) }),
     row({ icon: 'doc', tile: '#8E8E93', title: 'Журнал действий', onClick: () => UI.nav.push(() => logView(s)) }),
   ]));
   v.append(group('Общий доступ', [
@@ -1282,9 +1440,9 @@ function builderView() {
   wrap.append(UI.section('Готовые тарифы', h('div', {}, h('div', { class: 'preset-grid' }, presetBtns), allPlans)));
 
   // 3. конфигурация: сводка + ползунки
-  const nums = {}, tiles = {};
+  const nums = {}, tiles = {}, fills = {};
   const readout = h('div', { class: 'readout', 'aria-live': 'polite' },
-    ...[['cpu', 'cpu', 'vCPU'], ['ram', 'ram', 'ГБ памяти'], ['disk', 'drive', 'ГБ NVMe']].map(([k, ic, u]) => { nums[k] = h('b'); tiles[k] = h('div', {}, icon(ic), nums[k], h('span', {}, u)); return tiles[k]; }));
+    ...[['cpu', 'vCPU'], ['ram', 'ГБ памяти'], ['disk', 'ГБ диска']].map(([k, u]) => { nums[k] = h('b'); fills[k] = h('i'); tiles[k] = h('div', {}, fills[k], nums[k], h('span', {}, u)); return tiles[k]; }));
   const note = h('div', { class: 'match-note' });
   const sliders = {};
   const sliderEls = [['cpu', 'Процессор', 'vCPU'], ['ram', 'Память', 'ГБ'], ['disk', 'Диск NVMe', 'ГБ']].map(([k, title, unit]) => {
@@ -1385,6 +1543,8 @@ function builderView() {
       const shown = m ? m[k] : B[k];
       if (prev[k] !== undefined && prev[k] !== shown) UI.bump(nums[k]);
       nums[k].textContent = shown; prev[k] = shown;
+      const at = ax[k].length > 1 ? Math.max(0, ax[k].indexOf(shown)) / (ax[k].length - 1) : 0;
+      fills[k].style.height = Math.round(68 + at * 108) + 'px';
       tiles[k].classList.toggle('over', !!m && (m[k] > B[k] || raised.includes(k)));
     }
     presetBtns.forEach(b => b.setAttribute('aria-pressed', String(!!m && b._idx === m.idx)));
@@ -1428,7 +1588,7 @@ function builderView() {
     } else {
       const need = Math.max(Math.ceil(price - D.balance_rub), D.cfg.min_topup_rub);
       pay.textContent = 'Пополнить на ' + rub(need);
-      pay.onclick = () => { topupPrefill = need; goTab('profile'); };
+      pay.onclick = () => { topupPrefill = need; topupFocus = true; goTab('profile'); };
     }
   }
   update();
@@ -1649,16 +1809,17 @@ function profileView() {
   // баланс — главный элемент
   const renewing = D.servers.filter(s => s.status === 'active' && s.auto_renew && s.expires_at).sort((a, b) => new Date(a.expires_at) - new Date(b.expires_at));
   const next = renewing[0];
+  const plan = payPlan(D.servers, D.balance_rub, Date.now());
   const bigEl = h('div', { class: 'big', 'aria-live': 'polite' });
   UI.tween(bigEl, lastBal, D.balance_rub, v => rub(v), 420); lastBal = D.balance_rub;
   const tags = h('div', { class: 'tags' });
   if (D.autopay.available) tags.append(h('span', { class: 'badge ' + (D.autopay.enabled ? 'ok' : '') }, h('i', { class: 'dot ' + (D.autopay.enabled ? 'ok' : '') }), D.autopay.enabled ? 'Автоплатёж включён' : 'Автоплатёж выключен'));
   if (D.discount) tags.append(h('span', { class: 'badge accent' }, icon('sparkle'), D.discount.until ? `Скидка ${D.discount.pct}% до ${shortDate(D.discount.until)}` : `Скидка ${D.discount.pct}% · ${D.discount.code}`));
-  if (next && D.balance_rub < next.price_rub && !(D.autopay.available && D.autopay.enabled)) tags.append(h('span', { class: 'badge warn' }, `Не хватает ${rub(Math.ceil(next.price_rub - D.balance_rub))} на продление`));
+  if (plan.first && !byCard()) tags.append(h('span', { class: 'badge warn' }, `На ${plan.first.s.name} не хватает ${rub(Math.ceil(plan.first.lack))}`));
   tags.querySelectorAll('svg').forEach(s => { s.style.width = '12px'; s.style.height = '12px'; });
   wrap.append(h('div', { class: 'hero-card' },
     h('div', { class: 'lbl' }, icon('wallet'), 'Баланс'), bigEl,
-    h('div', { class: 'meta' }, next ? h('span', {}, 'Ближайшее продление ', h('b', {}, shortDate(next.expires_at)), ' · ', h('b', {}, rub(next.price_rub)), ' — ' + next.name)
+    h('div', { class: 'meta' }, next ? h('span', {}, 'Ближайшее списание ', h('b', {}, chargeDay(new Date(next.expires_at) - 864e5)), ' · ', h('b', {}, rub(next.price_rub)), ' за ' + next.name)
       : 'С баланса оплачиваются покупка и продление серверов.'),
     tags));
 
@@ -1767,9 +1928,11 @@ function profileView() {
       return b;
     }));
   }
-  wrap.append(UI.section('Пополнение', h('div', { class: 'card' }, chips, h('label', { class: 'input' }, input, h('span', { class: 'unit' }, '₽')),
+  const topup = UI.section('Пополнение', h('div', { class: 'card' }, chips, h('label', { class: 'input' }, input, h('span', { class: 'unit' }, '₽')),
     srcBox, provBox, saveRow || h('div', { style: 'height:14px' }), go, note),
-    `От ${rub(D.cfg.min_topup_rub)} до ${rub(D.cfg.max_topup_rub)}. После оплаты вернитесь сюда — баланс обновится сам.`));
+    `От ${rub(D.cfg.min_topup_rub)} до ${rub(D.cfg.max_topup_rub)}. После оплаты вернитесь сюда — баланс обновится сам.`);
+  wrap.append(topup);
+  if (topupFocus) { topupFocus = false; setTimeout(() => topup.scrollIntoView({ block: 'start', behavior: 'smooth' }), 350); }  // пришли пополнять — сразу к сумме
   paintProv();
 
   // промокод
