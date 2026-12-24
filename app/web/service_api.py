@@ -73,6 +73,10 @@ class SvcTopupIn(BaseModel):
     method_id: int | None = None
 
 
+class SvcWatchIn(BaseModel):
+    url: str
+
+
 # shortcut: замок внутри процесса — bcloud работает одной копией (SQLite); для нескольких копий нужен уникальный индекс в базе
 _charge_lock = asyncio.Lock()
 # shortcut: замок на каждую покупку с ref живёт до перезапуска (байты на покупку); чистить, если покупок станут миллионы
@@ -108,6 +112,16 @@ def build_service_router(ctx: svc.Ctx) -> APIRouter:
     @r.get("/ping")
     async def ping(_: None = Depends(auth)):
         return {"ok": True, "api": API_VERSION}
+
+    @r.post("/watch")
+    async def watch(p: SvcWatchIn, _: None = Depends(auth)):
+        """Bobr Nodes называет свой адрес: если он замолчит, сообщим администраторам мы."""
+        from .. import peerwatch
+        try:
+            await peerwatch.register(p.url)
+        except ValueError as ex:
+            raise HTTPException(400, str(ex))
+        return {"ok": True}
 
     @r.get("/catalog")
     async def catalog(tg_id: int, _: None = Depends(auth)):

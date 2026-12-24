@@ -86,6 +86,12 @@ async def _monitor(ctx: svc.Ctx) -> None:
     await monitor.tick(ctx)
 
 
+async def _peerwatch(ctx: svc.Ctx) -> None:
+    from . import peerwatch
+
+    await peerwatch.tick(ctx)
+
+
 async def _retention(ctx: svc.Ctx) -> None:
     from . import retention
 
@@ -113,6 +119,7 @@ def start_workers(ctx: svc.Ctx) -> list[asyncio.Task]:
         ("health", 30, _health, 40),
         ("security", 30, _security, 15),
         ("monitor", 60, _monitor, 90),
+        ("peerwatch", 60, _peerwatch, 100),
         ("margin", 1800, _margin, 240),
         ("retention", 600, _retention, 180),
     ]
