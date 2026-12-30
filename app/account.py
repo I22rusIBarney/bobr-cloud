@@ -183,7 +183,7 @@ async def history(tg_id: int, limit: int = 100) -> list[dict]:
         pays = {str(p.id): p for p in (await s.execute(select(Payment).where(Payment.tg_id == tg_id))).scalars()}
     out = []
     for t in txs:
-        item = {"id": t.id, "kind": t.kind, "title": TX_LABEL.get(t.kind, t.kind), "amount_rub": t.amount_kop / 100,
+        item = {"id": t.id, "kind": t.kind, "title": TX_LABEL.get(t.kind.removeprefix("own_"), t.kind) + (" · со счёта Astra" if t.kind.startswith("own_") else ""), "amount_rub": t.amount_kop / 100,
                 "created": t.created_at.isoformat(), "detail": "", "receipt_url": None}
         if t.ref in servers:
             item["detail"] = servers[t.ref]
@@ -193,7 +193,7 @@ async def history(tg_id: int, limit: int = 100) -> list[dict]:
             item["receipt_url"] = p.receipt_url
         elif t.kind == "promo":
             item["detail"] = t.ref
-        elif t.kind == "purchase":
+        elif t.kind.removeprefix("own_") == "purchase":
             item["detail"] = t.ref.split(":")[0].upper() if ":" in t.ref else ""
         out.append(item)
     return out

@@ -9,6 +9,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from .. import purse
 from .. import services as svc
 from ..config import env
 from ..db import Payment, Server, User, get_or_create_user, session, utcnow
@@ -59,11 +60,11 @@ def server_dict(srv: Server, refund_pct: float, speed: str = "") -> dict:
         "password": srv.root_password,
         "expires_at": srv.expires_at.astimezone(timezone.utc).isoformat() if srv.expires_at else None,
         "days_left": None if left is None else round(left, 1),
-        "price_rub": srv.price_kop / 100,
+        "price_rub": svc.due_kop(srv) / 100,
         "auto_renew": srv.auto_renew,
         "bridge": {"role": srv.bridge_role, "peer": srv.bridge_peer,
                    "link": [int(x) for x in (srv.bridge_link or "").split(",") if x.strip().isdigit()]} if srv.bridge_role else None,
-        "refund_rub": svc.refund_amount(svc.paid_base(srv), srv.expires_at, refund_pct, svc.paid_months(srv)) / 100,
+        "refund_rub": 0 if purse.own(srv.tg_id) else svc.refund_amount(svc.paid_base(srv), srv.expires_at, refund_pct, svc.paid_months(srv)) / 100,
     }
 
 
@@ -200,7 +201,8 @@ def build_cabinet(ctx: svc.Ctx) -> APIRouter:
             "service_name": cfg["service_name"],
             "theme": {"bg": cfg["theme_bg"], "image": cfg["theme_bg_image"], "effect": cfg["theme_effect"], "client_choice": cfg["theme_client_choice"]},
             "tickets_unread": await tk.unread_for_client(m["id"]) if m["consented"] else 0,
-            "balance_rub": user.balance_kop / 100,
+            "balance_rub": await purse.shown(user) / 100,
+            "own_astra": {"url": purse.TOPUP_URL} if purse.own(user.tg_id) else None,
             "servers": ([{**server_dict(x, cfg["refund_pct"], svc.speed_of(cfg, x.cpu, x.ram, x.disk, svc.loc_channel(cat, x.location))),
                           **({"astra_id": x.astra_id} if m["id"] in env().admins else {}), "role": "owner", "members": await shr.members(x.id, m["id"])} for x in rows]
                         + [{**server_dict(x, 0, svc.speed_of(cfg, x.cpu, x.ram, x.disk, svc.loc_channel(cat, x.location))), "refund_rub": 0, "role": "member",

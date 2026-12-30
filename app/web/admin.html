@@ -229,6 +229,8 @@ function pricesView() {
     numField('Добавка к цене', 'markup_fixed_rub', '₽ в мес.'),
     h('div', { class: 'field stack', style: 'padding-bottom:12px' }, h('label', { style: 'margin-bottom:8px' }, 'Округлять цену вверх до'), roundSeg),
   ], example));
+  v.append(group('Ваш баланс', [toggleRow('Брать баланс с Astra', 'own_astra_balance', 'Ваши серверы оплачиваются прямо со счёта у Astra, по её ценам')],
+    'Касается только главного администратора — первого в списке ADMIN_IDS. Прежний внутренний баланс сохранится и вернётся, если выключить.'));
   const shown = CAT ? CAT.presets.filter(p => !S.settings.hidden_presets.includes(p.idx)).length : null;
   v.append(group(null, [row({ icon: 'tag', tile: '#34C759', title: 'Тарифы и маржа', detail: shown == null ? '' : `${shown} из ${CAT.presets.length}`, onClick: () => UI.nav.push(tariffsView) }),
     row({ icon: 'alert', tile: '#FF3B30', title: 'Продление в минус', sub: 'серверы, которые Astra продлевает дороже, чем платит клиент', onClick: () => UI.nav.push(marginView) })]));

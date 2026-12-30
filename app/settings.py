@@ -24,6 +24,7 @@ DEFAULTS: dict[str, Any] = {
     "ipv6_price_rub": 30,        # подключить или сменить IPv6 /64: у Astra — 10 ₽
     "refund_pct": 80,            # возврат клиенту при удалении сервера: % от остатка срока
     "low_balance_rub": 1000,     # алерт админу, если баланс у Astra ниже
+    "own_astra_balance": True,   # баланс главного администратора — его счёт у Astra (см. purse.py)
     "maintenance": False,        # закрыть продажи
     "hidden_presets": [],        # индексы тарифов Astra, скрытые из продажи
     "welcome_text": "🌍 Серверы в Европе\n⚡ Автоматическая выдача за 1–3 минуты\n🛡 Простое управление и удобная оплата",
@@ -143,6 +144,8 @@ async def load_settings(s: AsyncSession) -> dict[str, Any]:
                 out[row.key] = coerce(row.key, json.loads(row.value))
             except Exception:
                 pass
+    from . import purse
+    purse.enabled = out["own_astra_balance"]
     return out
 
 
@@ -207,7 +210,8 @@ def user_price_cfg(cfg: dict[str, Any], user: Any) -> dict[str, Any]:
     """Настройки цен для конкретного клиента: без наценки, своя наценка или общая."""
     if user is None:
         return cfg
-    if getattr(user, "no_markup", False):
+    from . import purse
+    if getattr(user, "no_markup", False) or purse.own(getattr(user, "tg_id", None)):
         return {**no_markup_cfg(cfg), "hidden_presets": cfg["hidden_presets"]}
     pct = getattr(user, "markup_pct", None)
     if pct is not None:

@@ -53,6 +53,8 @@ async def main() -> None:
     notify, alert_admin = botmod.make_notifier(bot)
     ctx = Ctx(astra=Astra(), yk=YooKassa(), nalog=Nalog(), notify=notify, alert_admin=alert_admin, platega=Platega())
     botmod.set_ctx(ctx)
+    from app import purse
+    purse.attach(ctx.astra.balance)  # баланс главного администратора — счёт у Astra
     ctx.notify_btn = botmod.make_button_notifier(bot)
     ctx.check_member, ctx.probe_chat = botmod.make_member_checker(bot)
     ctx.send_broadcast = botmod.make_broadcast_sender(bot)
