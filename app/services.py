@@ -14,12 +14,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable
 
 import httpx
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 
 from .astra import Astra, AstraError, AstraUncertain, parse_dt
 from .config import env
 from .db import Consent, Payment, PaymentMethod, Server, Tx, User, change_balance, session, utcnow
 from .nalog import Nalog, NalogError
+from . import purse
 from .settings import cost_kop, fmt_rub, load_settings, no_markup_cfg, sell_price_kop, user_price_cfg
 from .yookassa import YooKassa, YooKassaError
 
@@ -471,7 +472,8 @@ async def buy_server(ctx: Ctx, tg_id: int, idx: int | None, location: str, os_: 
         charge = max(0, period_price(price, months, opt["pct"]) - (price - apply_discount(price, discount_pct)))
         ref = f"{location}:{idx}" if idx is not None else f"{location}:{preset['cpu']}-{preset['ram']}-{preset['disk']}"
         if not await change_balance(s, tg_id, -charge, "purchase", ref):  # при неудаче откатывает и взятую скидку
-            raise UserError("Недостаточно средств на балансе. Пополните баланс и повторите.")
+            raise UserError("На счёте Astra не хватает денег — пополните его в @astravpsbot и повторите." if purse.own(tg_id)
+                            else "Недостаточно средств на балансе. Пополните баланс и повторите.")
 
     name = f"vps-{secrets.token_hex(3)}"  # название для клиента; у провайдера — флаг и кто купил
     label = astra_label(location, user)
@@ -581,6 +583,13 @@ async def _refund(tg_id: int, kop: int, kind: str, ref: str) -> None:
 # ───────────────────────── продление ─────────────────────────
 
 
+def due_kop(srv: Server, payer: int | None = None) -> int:
+    """Сколько спишется за месяц: клиенту — его цена, главному администратору — цена Astra."""
+    if purse.own(payer or srv.tg_id) and srv.cost_kop:
+        return int(srv.cost_kop) + int(srv.extra_ip_kop or 0)
+    return srv.price_kop
+
+
 async def renew_server(ctx: Ctx, server_id: int, payer: int | None = None, free: bool = False, actor: int | None = None) -> Server:
     """Продление на 30 дней. payer — кто платит (по умолчанию владелец; участник общего доступа — сам).
     free — за счёт сервиса (админ продлевает в качестве компенсации, с клиента не списываем)."""
@@ -588,13 +597,13 @@ async def renew_server(ctx: Ctx, server_id: int, payer: int | None = None, free:
         srv = await s.get(Server, server_id)
         if srv is None or srv.status in ("deleted", "provisioning"):
             raise UserError("Сервер недоступен для продления.")
-        price = srv.price_kop
         explicit_payer = payer
         payer = payer or srv.tg_id
+        price = due_kop(srv, payer)
         if free:
             price = 0
         elif not await change_balance(s, payer, -price, "renew", str(srv.astra_id)):
-            raise UserError("Недостаточно средств для продления.")
+            raise UserError("На счёте Astra не хватает денег — пополните его в @astravpsbot." if purse.own(payer) else "Недостаточно средств для продления.")
     key = new_key("renew")
     try:
         await once_more(lambda: ctx.astra.action(srv.astra_id, "renew", key=key))
@@ -1106,7 +1115,7 @@ async def verify_action(ctx: Ctx, astra_id: int, action: str, tg_id: int, delay:
 
 def change_ip_price_kop(cfg: dict, user: User | None) -> int:
     """Смена IP: клиентам без наценки — по себестоимости Astra, остальным — цена из настроек."""
-    if user is not None and user.no_markup:
+    if user is not None and (user.no_markup or purse.own(user.tg_id)):
         return int(cfg.get("change_ip_cost_rub", 100)) * 100
     return int(cfg["change_ip_price_rub"]) * 100
 
@@ -1278,7 +1287,7 @@ NET_FAILED = ("cancelled", "canceled", "failed", "error", "refunded", "rejected"
 
 def net_price_kop(cfg: dict, user: User | None, what: str) -> int:
     """what: extra_ip | ipv6. Клиентам без наценки — по цене Astra, остальным — из настроек."""
-    key = f"{what}_cost_rub" if user is not None and user.no_markup else f"{what}_price_rub"
+    key = f"{what}_cost_rub" if user is not None and (user.no_markup or purse.own(user.tg_id)) else f"{what}_price_rub"
     return int(cfg[key]) * 100
 
 
@@ -1625,7 +1634,8 @@ async def cancel_server(ctx: Ctx, tg_id: int, server_id: int, refund: bool = Tru
         await ctx.alert_admin(f"⚠️ Неизвестный итог удаления #{srv.astra_id} (таймаут).")
         raise UserError("Ответ от провайдера не получен. Проверьте список серверов через минуту.") from ex
     do_refund = refund
-    refund = refund_amount(paid_base(srv), srv.expires_at, cfg["refund_pct"], paid_months(srv)) if do_refund else 0
+    # сервер главного администратора: остаток возвращает сама Astra на его счёт
+    refund = refund_amount(paid_base(srv), srv.expires_at, cfg["refund_pct"], paid_months(srv)) if do_refund and not purse.own(srv.tg_id) else 0
     parts = await refund_parts(srv, refund)
     for who, kop in parts.items():
         await _refund(who, kop, "refund_cancel", str(srv.astra_id))
@@ -1736,6 +1746,8 @@ def provider_client(ctx: Ctx, code: str | None):
 async def create_topup(ctx: Ctx, tg_id: int, amount_rub: int, save_method: bool = False, provider: str | None = None, source: str = "app") -> tuple[Payment, str]:
     async with session() as s:
         cfg = await load_settings(s)
+    if purse.own(tg_id):
+        raise UserError("Ваш баланс — счёт у Astra: он пополняется в боте @astravpsbot.")
     provs = payment_providers(ctx, cfg)
     if not provs:
         raise UserError("Оплата временно недоступна. Попробуйте позже.")
@@ -1897,6 +1909,8 @@ async def fill_banks(ctx: Ctx, tg_id: int) -> None:
 async def topup_saved(ctx: Ctx, tg_id: int, amount_rub: int, method_id: int) -> dict:
     """Пополнение привязанным способом (карта или счёт СБП) без страницы оплаты. Вернёт url, если банк всё же
     попросит подтверждение, иначе status: succeeded | pending (итог придёт вебхуком)."""
+    if purse.own(tg_id):
+        raise UserError("Ваш баланс — счёт у Astra: он пополняется в боте @astravpsbot.")
     async with session() as s:
         cfg = await load_settings(s)
         m = await s.get(PaymentMethod, method_id)
@@ -2076,6 +2090,8 @@ async def charge_autopay(ctx: Ctx, tg_id: int, need_kop: int, server_name: str) 
     async with session() as s:
         cfg = await load_settings(s)
         user = await s.get(User, tg_id)
+        if purse.own(tg_id):
+            return "skipped"  # счёт у Astra картой клиента не пополнить
         if not (cfg["autopay_available"] and user and user.autopay_enabled and ctx.yk.configured):
             return "skipped"
         m = (await s.execute(select(PaymentMethod).where(PaymentMethod.tg_id == tg_id, PaymentMethod.active.is_(True)).order_by(PaymentMethod.id.desc()))).scalars().first()
@@ -2315,7 +2331,7 @@ async def _refunded(srv: Server) -> bool:
     """За этот сервер уже был возврат (неудачное создание или отмена) — второй раз деньги не возвращаем."""
     async with session() as s:
         n = (await s.execute(select(func.count()).select_from(Tx).where(
-            Tx.tg_id == srv.tg_id, Tx.ref == str(srv.astra_id), Tx.amount_kop > 0, Tx.kind.like("refund_%")))).scalar_one()
+            Tx.tg_id == srv.tg_id, Tx.ref == str(srv.astra_id), Tx.amount_kop > 0, or_(Tx.kind.like("refund_%"), Tx.kind.like("own_refund_%"))))).scalar_one()
     return n > 0
 
 
@@ -2390,8 +2406,9 @@ async def autorenew_and_remind(ctx: Ctx, only_tg: int | None = None) -> None:
         days_left = left.total_seconds() / 86400
         async with session() as s:
             user = await s.get(User, srv.tg_id)
-        balance = user.balance_kop if user else 0
-        can_pay = balance >= srv.price_kop
+        price = due_kop(srv)
+        balance = await purse.shown(user)
+        can_pay = balance >= price or (purse.own(srv.tg_id) and await purse.balance() is None)  # Astra молчит — пробуем, откажет сама
 
         if srv.auto_renew and left <= timedelta(hours=24):
             if srv.renew_try_at and now - srv.renew_try_at < timedelta(hours=3):
@@ -2401,13 +2418,13 @@ async def autorenew_and_remind(ctx: Ctx, only_tg: int | None = None) -> None:
                 row.renew_try_at = now
                 await s.commit()
             if not can_pay:
-                st = await charge_autopay(ctx, srv.tg_id, srv.price_kop - balance, srv.name)
+                st = await charge_autopay(ctx, srv.tg_id, price - balance, srv.name)
                 if st in ("done", "pending"):
                     continue  # продлим после зачисления
             if can_pay:
                 try:
                     await renew_server(ctx, srv.id)
-                    await ctx.notify(srv.tg_id, f"🔄 <b>Сервер продлён</b>\n\n🖥 {html.escape(srv.name)} — ещё 30 дней\n💳 Списано: <b>{fmt_rub(srv.price_kop)}</b>")
+                    await ctx.notify(srv.tg_id, f"🔄 <b>Сервер продлён</b>\n\n🖥 {html.escape(srv.name)} — ещё 30 дней\n💳 Списано: <b>{fmt_rub(price)}</b>")
                 except UserError as ex:
                     await ctx.notify(srv.tg_id, f"⚠️ <b>Автопродление не прошло</b>\n\n🖥 {html.escape(srv.name)}: {html.escape(str(ex))}")
                 continue
@@ -2415,7 +2432,7 @@ async def autorenew_and_remind(ctx: Ctx, only_tg: int | None = None) -> None:
         if days_left <= 3 and (not srv.auto_renew or not can_pay):
             stage = 2 if days_left <= 1 else 1
             if srv.notified_stage < stage:
-                why = "автопродление выключено" if not srv.auto_renew else f"на балансе не хватает средств ({fmt_rub(srv.price_kop)} в месяц)"
+                why = "автопродление выключено" if not srv.auto_renew else f"на балансе не хватает средств ({fmt_rub(price)} в месяц)"
                 await ctx.notify(srv.tg_id, f"⚠️ <b>Скоро закончится оплата</b>\n\n🖥 {html.escape(srv.name)} · <code>{html.escape(str(srv.ip))}</code>\nОсталось: <b>{max(0, int(days_left))} дн.</b> — {why}.\n\nПродлите сервер или пополните баланс.")
                 async with session() as s:
                     row = await s.get(Server, srv.id)

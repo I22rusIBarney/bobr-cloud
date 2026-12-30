@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
+from .. import purse
 from .. import services as svc
 from ..config import env
 from ..db import Server, User, change_balance, session
@@ -106,6 +107,12 @@ def build_service_router(ctx: svc.Ctx) -> APIRouter:
             raise HTTPException(403, "Клиент заблокирован в bcloud")
         return u
 
+    async def seen(u: User) -> int:
+        """Баланс клиента; у главного администратора — его счёт у Astra."""
+        if purse.own(u.tg_id) and await purse.balance() is None:
+            raise HTTPException(502, "Astra не ответила — баланс узнать не вышло, попробуйте позже")
+        return await purse.shown(u)
+
     def bad(ex: UserError) -> HTTPException:
         return HTTPException(400, str(ex))
 
@@ -154,7 +161,7 @@ def build_service_router(ctx: svc.Ctx) -> APIRouter:
     @r.get("/balance")
     async def balance(tg_id: int, _: None = Depends(auth)):
         u = await client(tg_id)
-        return {"balance_kop": u.balance_kop}
+        return {"balance_kop": await seen(u), "astra": purse.own(tg_id)}
 
     @r.post("/charge")
     async def charge(p: SvcChargeIn, _: None = Depends(auth)):
@@ -187,6 +194,8 @@ def build_service_router(ctx: svc.Ctx) -> APIRouter:
         u = await client(tg_id)
         async with session() as s:
             cfg = await load_settings(s)
+        if purse.own(tg_id):  # счёт у Astra пополняется в её боте
+            return {"balance_kop": await seen(u), "min_rub": 0, "max_rub": 0, "providers": [], "methods": [], "astra": True, "url": purse.TOPUP_URL}
         provs = svc.payment_providers(ctx, cfg)
         saved = []
         if any(p["code"] == "yookassa" for p in provs):
@@ -222,7 +231,7 @@ def build_service_router(ctx: svc.Ctx) -> APIRouter:
                 u = (await s.execute(select(User).where(func.lower(User.username) == name))).scalars().first() if name else None
         if u is None:
             raise HTTPException(404, "Клиент не найден: он должен хотя бы раз открыть бота bcloud. По @username ищем только тех, у кого он указан в Telegram")
-        return {"tg_id": u.tg_id, "username": u.username, "first_name": u.first_name, "balance_kop": u.balance_kop,
+        return {"tg_id": u.tg_id, "username": u.username, "first_name": u.first_name, "balance_kop": await purse.shown(u),
                 "banned": bool(u.banned), "admin": u.tg_id in env().admins}
 
     @r.post("/servers")
@@ -373,7 +382,7 @@ def build_service_router(ctx: svc.Ctx) -> APIRouter:
 def _view(srv: Server) -> dict:
     return {"id": srv.id, "name": srv.name, "status": srv.status, "ip": srv.ip, "root_password": srv.root_password,
             "location": srv.location, "cpu": srv.cpu, "ram": srv.ram, "disk": srv.disk, "os": srv.os,
-            "price_kop": srv.price_kop, "expires_at": srv.expires_at.isoformat() if srv.expires_at else None,
+            "price_kop": svc.due_kop(srv), "expires_at": srv.expires_at.isoformat() if srv.expires_at else None,
             "auto_renew": bool(srv.auto_renew), "bridge_role": srv.bridge_role or "", "bridge_peer": srv.bridge_peer or "",
             "bridge_link": _ids(srv.bridge_link), "reinstalled_at": srv.reinstalled_at.isoformat() if srv.reinstalled_at else None,
             "reinstalling": svc.reinstalling(srv)}

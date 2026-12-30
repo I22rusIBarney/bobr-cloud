@@ -988,13 +988,13 @@ function serverView(id) {
   }
 
   v.append(group(null, [row({ title: 'Удалить сервер', cls: 'destructive', onClick: async () => {
-    const ok = await UI.ask({ title: 'Удалить ' + s.name + '?', message: `Сервер и данные будут удалены безвозвратно. Вернём ${rub(s.refund_rub)} на баланс за неиспользованные дни.`, buttons: [{ id: 'y', text: 'Удалить', type: 'destructive' }] });
+    const ok = await UI.ask({ title: 'Удалить ' + s.name + '?', message: 'Сервер и данные будут удалены безвозвратно. ' + (D.own_astra ? 'Остаток за неиспользованные дни Astra вернёт на ваш счёт.' : `Вернём ${rub(s.refund_rub)} на баланс за неиспользованные дни.`), buttons: [{ id: 'y', text: 'Удалить', type: 'destructive' }] });
     if (!ok) return;
     const r = await withCode(s, 'delete', 'удаление', code => api(`/servers/${s.id}` + (code ? '?code=' + encodeURIComponent(code) : ''), 'DELETE'));
     if (r === undefined) return;
-    UI.toast('Сервер удалён, вернули ' + rub(r.refund_rub));
+    UI.toast(D.own_astra ? 'Сервер удалён' : 'Сервер удалён, вернули ' + rub(r.refund_rub));
     await load(); UI.nav.back();
-  } })], `Вернём ${rub(s.refund_rub)} за неиспользованные дни.`));
+  } })], D.own_astra ? 'Остаток за неиспользованные дни Astra вернёт на ваш счёт.' : `Вернём ${rub(s.refund_rub)} за неиспользованные дни.`));
   return UI.twoCols(v, extraBox);
 }
 
@@ -1613,7 +1613,7 @@ function builderView() {
       pay.onclick = UI.busy(pay, () => buy(m, price, opt));
     } else {
       const need = Math.max(Math.ceil(price - D.balance_rub), D.cfg.min_topup_rub);
-      pay.textContent = 'Пополнить на ' + rub(need);
+      pay.textContent = D.own_astra ? 'Не хватает ' + rub(Math.ceil(price - D.balance_rub)) : 'Пополнить на ' + rub(need);
       pay.onclick = () => { topupPrefill = need; topupFocus = true; goTab('profile'); };
     }
   }
@@ -1844,7 +1844,7 @@ function profileView() {
   if (plan.first && !byCard()) tags.append(h('span', { class: 'badge warn' }, `На ${plan.first.s.name} не хватает ${rub(Math.ceil(plan.first.lack))}`));
   tags.querySelectorAll('svg').forEach(s => { s.style.width = '12px'; s.style.height = '12px'; });
   wrap.append(h('div', { class: 'hero-card' },
-    h('div', { class: 'lbl' }, icon('wallet'), 'Баланс'), bigEl,
+    h('div', { class: 'lbl' }, icon('wallet'), D.own_astra ? 'Баланс Astra' : 'Баланс'), bigEl,
     h('div', { class: 'meta' }, next ? h('span', {}, 'Ближайшее списание ', h('b', {}, chargeDay(new Date(next.expires_at) - 864e5)), ' · ', h('b', {}, rub(next.price_rub)), ' за ' + next.name)
       : 'С баланса оплачиваются покупка и продление серверов.'),
     tags));
@@ -1954,7 +1954,8 @@ function profileView() {
       return b;
     }));
   }
-  const topup = UI.section('Пополнение', h('div', { class: 'card' }, chips, h('label', { class: 'input' }, input, h('span', { class: 'unit' }, '₽')),
+  const topup = D.own_astra ? UI.section('Пополнение', h('div', { class: 'card' }, h('button', { class: 'btn', type: 'button', onclick: () => UI.openLink(D.own_astra.url) }, 'Пополнить в боте Astra')),
+    'Ваши серверы оплачиваются прямо со счёта у Astra, по её ценам. Баланс обновится в течение минуты.') : UI.section('Пополнение', h('div', { class: 'card' }, chips, h('label', { class: 'input' }, input, h('span', { class: 'unit' }, '₽')),
     srcBox, provBox, saveRow || h('div', { style: 'height:14px' }), go, note),
     `От ${rub(D.cfg.min_topup_rub)} до ${rub(D.cfg.max_topup_rub)}. После оплаты вернитесь сюда — баланс обновится сам.`);
   wrap.append(topup);

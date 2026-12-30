@@ -433,7 +433,18 @@ async def get_or_create_user(s: AsyncSession, tg_id: int, username: str | None =
 
 
 async def change_balance(s: AsyncSession, tg_id: int, delta_kop: int, kind: str, ref: str = "", allow_negative: bool = False) -> bool:
-    """Атомарно меняет баланс. Списание не уйдёт в минус (allow_negative — только для отозванных платежей). Возвращает успех."""
+    """Атомарно меняет баланс. Списание не уйдёт в минус (allow_negative — только для отозванных платежей). Возвращает успех.
+    Главный администратор платит счётом у Astra: его внутренний баланс не меняется, в истории остаётся запись own_*."""
+    from . import purse
+    if purse.own(tg_id) and (kind in purse.SPEND or kind.startswith("refund_")):
+        if not await purse.allows(delta_kop):
+            await s.rollback()
+            return False
+        if kind != "refund_cancel":  # возврат за удалённый сервер Astra считает сама — чужую сумму в историю не пишем
+            s.add(Tx(tg_id=tg_id, amount_kop=delta_kop, kind="own_" + kind, ref=ref))
+        await s.commit()
+        purse.spent(0 if kind == "refund_cancel" else delta_kop)
+        return True
     stmt = update(User).where(User.tg_id == tg_id)
     if delta_kop < 0 and not allow_negative:
         stmt = stmt.where(User.balance_kop + delta_kop >= 0)

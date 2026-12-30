@@ -30,6 +30,7 @@ from . import transfers as tr
 from . import shares as sh
 from .legal import DOCS, REQUIRED
 from .config import env
+from . import purse
 from .db import Payment, Server, ServerShare, User, change_balance, get_or_create_user, session
 from .services import Ctx, UserError
 from .settings import announcement, fmt_rub, load_settings
@@ -293,7 +294,7 @@ async def home_text(tg_id: int) -> str:
         head + f"🦫 <b>{e(cfg['service_name'])}</b>\n"
         f"<i>Облачная инфраструктура для ваших проектов.</i>\n\n"
         f"{e(body)}\n\n"
-        f"💰 Баланс: <b>{rub(user.balance_kop)}</b>" + _discount_line(user)
+        f"💰 {'Баланс Astra' if purse.own(user.tg_id) else 'Баланс'}: <b>{rub(await purse.shown(user))}</b>" + _discount_line(user)
     )
 
 
@@ -510,7 +511,8 @@ async def buy_confirm(c: CallbackQuery):
     full = svc.period_price(month, opt["months"], opt["pct"])
     promo_off = month - svc.apply_discount(month, user.promo_discount_pct or 0)
     pay_kop = max(0, full - promo_off)
-    enough = user.balance_kop >= pay_kop
+    have = await purse.shown(user)
+    enough = have >= pay_kop
     name = loc_name(cat, loc)
     price = f"<b>{rub(pay_kop)}</b>"
     notes = []
@@ -529,7 +531,7 @@ async def buy_confirm(c: CallbackQuery):
         f"⚙️ {e(svc.os_label(os_))}\n"
         f"🔄 {term}\n\n"
         f"💳 К оплате: {price}" + (f"\n<i>{' · '.join(notes)}</i>" if notes else "") + "\n"
-        f"💰 Баланс: {rub(user.balance_kop)}"
+        f"💰 Баланс: {rub(have)}"
     )
     rows = []
     if len(opts) > 1:  # выбор срока: текущий отмечен галочкой
@@ -538,7 +540,7 @@ async def buy_confirm(c: CallbackQuery):
         rows += [btns[i:i + 2] for i in range(0, len(btns), 2)]
     rows += [[(f"✅ Оплатить {rub(pay_kop)}", f"b:go:{loc}:{idx}:{os_}:{period}")]] if enough else [[("💳 Пополнить баланс", "m:topup")]]
     if not enough:
-        text += f"\n\n⚠️ Не хватает <b>{rub(pay_kop - user.balance_kop)}</b> — пополните баланс."
+        text += f"\n\n⚠️ Не хватает <b>{rub(pay_kop - have)}</b> — пополните баланс."
     await show(c, text, kb_rows(rows, back=f"b:p:{loc}:{idx}"))
 
 
@@ -569,6 +571,9 @@ async def topup_menu(c: CallbackQuery, state: FSMContext):
     rows = [[("100 ₽", "t:100"), ("300 ₽", "t:300"), ("500 ₽", "t:500")], [("1 000 ₽", "t:1000"), ("3 000 ₽", "t:3000")], [("Другая сумма", "t:custom")]]
     async with session() as s:
         user = await s.get(User, c.from_user.id)
+    if purse.own(c.from_user.id):
+        return await show(c, f"💳 <b>Баланс Astra</b>\n\n💰 Сейчас: <b>{rub(await purse.shown(user))}</b>\n\nВаши серверы оплачиваются прямо со счёта у Astra. "
+                             "Пополнить его можно в боте @astravpsbot.", kb_rows([]))
     await show(c, f"💳 <b>Пополнение баланса</b>\n\n💰 Сейчас: <b>{rub(user.balance_kop)}</b>\n\nВыберите сумму. Оплата картой или через СБП.", kb_rows(rows))
 
 
@@ -729,7 +734,7 @@ def card_text(srv: Server, speed: str = "") -> str:
         f"IP: <code>{e(srv.ip or '—')}</code>\nЛогин: <code>{svc.access_for(srv)['login']}</code>\nПароль: <code>{e(srv.root_password or '—')}</code>\n\n"
         f"💳 <b>Оплата</b>\n"
         f"Оплачен до: {_left(srv)}\n"
-        f"Продление: {rub(srv.price_kop)} за 30 дней\n"
+        f"Продление: {rub(svc.due_kop(srv))} за 30 дней\n"
         f"Автопродление: {'✅ включено' if srv.auto_renew else '⚠️ выключено'}"
     )
 
@@ -1319,7 +1324,7 @@ async def profile_home(c: CallbackQuery, state: FSMContext | None = None):
     name = e(u.first_name or (("@" + u.username) if u.username else "Клиент"))
     lines = [f"👤 <b>Профиль · {e(cfg['service_name'])}</b>", "",
              f"{name}" + (f" · @{e(u.username)}" if u.username else "") + f"\nID <code>{u.tg_id}</code>", "",
-             f"💰 Баланс: <b>{rub(u.balance_kop)}</b>",
+             f"💰 {'Баланс Astra' if purse.own(u.tg_id) else 'Баланс'}: <b>{rub(await purse.shown(u))}</b>",
              f"💳 Способы оплаты: {len(ms) if ms else 'нет сохранённых'}",
              f"🔄 Автоплатёж: {'включён' if u.autopay_enabled else 'выключен'}"]
     if _discount_line(u):
