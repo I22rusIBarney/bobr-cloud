@@ -124,10 +124,34 @@ async def create_promo(code: str, kind: str, value: int, max_uses: int = 0, days
         return p
 
 
+PROMO_TRIES, PROMO_WINDOW = 10, 600   # неудачных попыток за 10 минут — чтобы коды не подбирали перебором
+_promo_fails: dict[int, list[float]] = {}  # shortcut: в памяти, перезапуск обнуляет
+
+
 async def apply_promo(tg_id: int, code: str) -> dict:
+    """Активировать промокод: и из кабинета, и из бота, счёт попыток общий."""
     code = norm_code(code)
     if not code:
         raise UserError("Введите промокод.")
+    now = time.monotonic()
+    for k in [k for k, v in _promo_fails.items() if v[-1] < now - PROMO_WINDOW]:
+        del _promo_fails[k]
+    tries = [t for t in _promo_fails.get(tg_id, []) if t > now - PROMO_WINDOW]
+    if len(tries) >= PROMO_TRIES:
+        raise UserError("Слишком много попыток. Попробуйте через 10 минут.")
+    _promo_fails[tg_id] = [*tries, now]   # до проверки кода: одновременные запросы лимит не обойдут
+    r = await _apply_promo(tg_id, code)
+    left = list(_promo_fails.get(tg_id, []))
+    if now in left:
+        left.remove(now)
+    if left:
+        _promo_fails[tg_id] = left
+    else:
+        _promo_fails.pop(tg_id, None)
+    return r
+
+
+async def _apply_promo(tg_id: int, code: str) -> dict:
     async with session() as s:
         p = (await s.execute(select(Promo).where(Promo.code == code))).scalar_one_or_none()
         if p is None or not p.active:
